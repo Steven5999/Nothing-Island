@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -45,6 +46,8 @@ class IslandOverlay(private val ctx: Context) {
     private var accent = 0xFFD71921.toInt()
     private var scale = 1f
     private var idleMode = false
+    private var opening = false
+    private var camD = 0
     private var baseCw = 0
     private var baseCh = 0
     private var baseCx = 0f
@@ -103,6 +106,9 @@ class IslandOverlay(private val ctx: Context) {
     private val pill = FrameLayout(ctx).apply {
         background = bg; clipToOutline = true; outlineProvider = ViewOutlineProvider.BACKGROUND
     }
+    private val ring = View(ctx).apply {
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), 0xFF00E5FF.toInt()) }
+    }
     private val root = FrameLayout(ctx)
 
     private val endEvent = Runnable { current = null; next() }
@@ -126,6 +132,7 @@ class IslandOverlay(private val ctx: Context) {
         content.addView(topRow, LinearLayout.LayoutParams(mp, topH))
         content.addView(below, LinearLayout.LayoutParams(mp, wc))
         pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
+        pill.addView(ring, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.addView(pill, FrameLayout.LayoutParams(gapW + dp(40), topH))
         bg.cornerRadius = topH / 2f
         applyStyle()
@@ -163,6 +170,7 @@ class IslandOverlay(private val ctx: Context) {
         scale = Prefs.int(ctx, "size_pct", 90) / 100f
         val cw = baseCw.coerceIn(dp(8), dp(44))
         val ch = baseCh.coerceIn(dp(8), dp(30))
+        camD = cw + dp(4)
         gapW = cw + dp(6 + Prefs.int(ctx, "gap_adj", 4))
         topH = maxOf((dp(32) * scale).toInt(), ch + dp(4))
         autoX = (baseCx - dm.widthPixels / 2f).toInt()
@@ -186,6 +194,11 @@ class IslandOverlay(private val ctx: Context) {
         (rightBox.layoutParams as? LinearLayout.LayoutParams)?.height = topH
         (gap.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = gapW; it.height = topH }
         (topRow.layoutParams as? LinearLayout.LayoutParams)?.height = topH
+        (ring.layoutParams as FrameLayout.LayoutParams).let {
+            it.width = camD; it.height = camD; it.topMargin = ((topH - camD) / 2).coerceAtLeast(0)
+        }
+        ring.visibility = if (Prefs.bool(ctx, "center_guide", true)) View.VISIBLE else View.GONE
+        ring.requestLayout()
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
     }
@@ -274,7 +287,7 @@ class IslandOverlay(private val ctx: Context) {
         val ev = current
         val item = if (ev == null) topLive() else null
         idleMode = ev == null && item == null
-        if (idleMode && !Prefs.bool(ctx, "idle_pill", true)) { hide(); return }
+        if (idleMode && !Prefs.bool(ctx, "idle_pill", true) && !Prefs.bool(ctx, "center_guide", true)) { hide(); return }
         dot.visibility = if (idleMode) View.GONE else View.VISIBLE
 
         if (idleMode) { titleTv.text = ""; setSub(null) }
@@ -312,18 +325,32 @@ class IslandOverlay(private val ctx: Context) {
         subTv.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE
     }
 
+    private fun animMs() = Prefs.int(ctx, "anim_ms", 380).toLong()
+
+    /** Ouverture : repart d'une petite pilule collée à la caméra puis s'élargit avec rebond. */
     private fun show() {
         ensureAttached()
         root.animate().cancel()
-        if (root.visibility != View.VISIBLE) {
+        if (root.visibility != View.VISIBLE || root.alpha < 0.05f) {
+            animator?.cancel()
+            val lp = pill.layoutParams
+            lp.width = gapW; lp.height = (topH * 0.55f).toInt()
+            pill.layoutParams = lp
+            content.alpha = 0f
+            opening = true
             root.alpha = 0f; root.visibility = View.VISIBLE
-            root.animate().alpha(1f).setDuration(180).start()
+            root.animate().alpha(1f).setDuration(animMs() / 2).start()
         } else root.alpha = 1f
     }
 
+    /** Fermeture : la pilule rétrécit vers la caméra puis disparaît en fondu. */
     private fun hide() {
+        if (root.visibility != View.VISIBLE) return
         root.animate().cancel()
-        root.animate().alpha(0f).setDuration(200).withEndAction {
+        animateTo(gapW, (topH * 0.55f).toInt(), closing = true)
+        val d = animMs()
+        root.animate().alpha(0f).setStartDelay(d * 4 / 10).setDuration(d * 4 / 10).withEndAction {
+            root.animate().setStartDelay(0)
             if (current == null && topLive() == null) root.visibility = View.INVISIBLE
         }.start()
     }
@@ -340,6 +367,7 @@ class IslandOverlay(private val ctx: Context) {
             actionsRow.measure(unspec, unspec)
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
+        tw += dp(Prefs.int(ctx, "len_adj", 0))
         tw = maxOf(minOf(tw, screenW - dp(24)), gapW + dp(if (idleMode) 16 else 40))
         var th = topH
         if (below.visibility == View.VISIBLE) {
@@ -347,18 +375,28 @@ class IslandOverlay(private val ctx: Context) {
             th += below.measuredHeight
         }
 
+        animateTo(tw, th)
+    }
+
+    private fun animateTo(tw: Int, th: Int, closing: Boolean = false) {
         val lp = pill.layoutParams
         val fw = lp.width
         val fh = lp.height
+        val op = opening
+        opening = false
+        val d = animMs()
         animator?.cancel()
+        if (!op && !closing) content.alpha = 1f
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 380
-            interpolator = OvershootInterpolator(0.8f)
+            duration = if (closing) d * 7 / 10 else d
+            interpolator = if (closing) AccelerateInterpolator() else OvershootInterpolator(0.8f)
             addUpdateListener {
                 val t = it.animatedValue as Float
-                lp.width = (fw + (tw - fw) * t).toInt()
-                lp.height = (fh + (th - fh) * t).toInt()
+                lp.width = (fw + (tw - fw) * t).toInt().coerceAtLeast(1)
+                lp.height = (fh + (th - fh) * t).toInt().coerceAtLeast(1)
                 bg.cornerRadius = minOf(lp.height / 2f, dp(Prefs.int(ctx, "corner_dp", 26)).toFloat())
+                if (op) content.alpha = t.coerceIn(0f, 1f)
+                if (closing) content.alpha = (1f - t * 1.6f).coerceIn(0f, 1f)
                 pill.layoutParams = lp
                 pill.invalidateOutline()
             }

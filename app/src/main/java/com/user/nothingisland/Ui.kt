@@ -309,7 +309,15 @@ fun HomeScreen() {
                         NSwitch(idle) { idle = it; Prefs.putBool(ctx, "idle_pill", it); IslandService.overlay?.applyStyle() }
                     }
                     DotDivider()
+                    var guide by remember { mutableStateOf(Prefs.bool(ctx, "center_guide", true)) }
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TitleDesc("Cercle de centrage", "Anneau bleu : place la caméra pile dedans avec les curseurs de position", Modifier.weight(1f))
+                        NSwitch(guide) { guide = it; Prefs.putBool(ctx, "center_guide", it); IslandService.overlay?.applyStyle() }
+                    }
+                    DotDivider()
                     StyleSlider("Taille", "size_pct", 90, 60, 140, " %")
+                    StyleSlider("Longueur", "len_adj", 0, -30, 150, " dp")
+                    StyleSlider("Durée des animations", "anim_ms", 380, 150, 800, " ms")
                     StyleSlider("Marge autour de la caméra", "gap_adj", 4, -6, 24, " dp")
                     StyleSlider("Arrondi (île agrandie)", "corner_dp", 26, 8, 40, " dp")
                     StyleSlider("Épaisseur du contour", "outline_w", 0, 0, 4, " dp")
@@ -318,6 +326,9 @@ fun HomeScreen() {
                     ColorRow("Couleur d'accent (point, barre)", "c_accent", 0xFFD71921.toInt())
                     ColorRow("Couleur du contour", "c_outline", 0xFFFFFFFF.toInt())
                 }
+            }
+            TextButton(onClick = { testEvent(ctx, IslandEvent.APP_UPDATED) }) {
+                Text("TESTER L'ANIMATION", fontFamily = dotFont(), color = NRed, fontSize = 12.sp)
             }
             TextButton(onClick = { Prefs.reset(ctx, Prefs.STYLE_KEYS); IslandService.overlay?.applyStyle(); rt++ }) {
                 Text("RÉINITIALISER LE STYLE", fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
