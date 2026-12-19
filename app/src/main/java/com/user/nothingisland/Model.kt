@@ -1,0 +1,90 @@
+package com.user.nothingisland
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableSharedFlow
+
+enum class IslandEvent(val title: String, val desc: String, val label: String, val detail: String) {
+    LOW_BATTERY("Batterie faible", "Se déclenche à 20 %, 10 % et 5 %", "BATTERIE", "FAIBLE"),
+    DEVICE_UNLOCKED("Appareil déverrouillé", "Mot de passe, schéma ou biométrie", "ÉCRAN", "DÉVERROUILLÉ"),
+    APP_UPDATED("Application mise à jour", "Célébration quand Nothing Island se met à jour", "NOTHING ISLAND", "MIS À JOUR"),
+    WIFI_ON("Wi-Fi connecté", "Connexion à un réseau Wi-Fi", "WI-FI", "CONNECTÉ"),
+    WIFI_OFF("Wi-Fi déconnecté", "Perte de la connexion Wi-Fi", "WI-FI", "DÉCONNECTÉ"),
+    HEADPHONES_ON("Casque connecté", "Casque filaire ou Bluetooth", "CASQUE", "CONNECTÉ"),
+    HEADPHONES_OFF("Casque déconnecté", "Casque déconnecté", "CASQUE", "DÉCONNECTÉ"),
+    BT_ON("Bluetooth connecté", "Un appareil Bluetooth se connecte", "BLUETOOTH", "CONNECTÉ"),
+    BT_OFF("Bluetooth déconnecté", "Un appareil Bluetooth se déconnecte", "BLUETOOTH", "DÉCONNECTÉ"),
+    AIRPLANE_ON("Mode avion activé", "Mode avion activé", "MODE AVION", "ACTIVÉ"),
+    AIRPLANE_OFF("Mode avion désactivé", "Mode avion désactivé", "MODE AVION", "DÉSACTIVÉ"),
+    HOTSPOT_ON("Point d'accès activé", "Partage de connexion Wi-Fi activé", "PARTAGE", "ACTIVÉ"),
+    HOTSPOT_OFF("Point d'accès désactivé", "Partage de connexion Wi-Fi désactivé", "PARTAGE", "DÉSACTIVÉ"),
+    VPN_ON("VPN activé", "Une connexion VPN devient active", "VPN", "ACTIVÉ"),
+    VPN_OFF("VPN désactivé", "La connexion VPN est coupée", "VPN", "DÉSACTIVÉ"),
+    DND_ON("Ne pas déranger activé", "Nécessite l'accès Ne pas déranger", "NE PAS DÉRANGER", "ACTIVÉ"),
+    DND_OFF("Ne pas déranger désactivé", "Nécessite l'accès Ne pas déranger", "NE PAS DÉRANGER", "DÉSACTIVÉ"),
+    ADAPTIVE_ON("Luminosité adaptative activée", "Luminosité adaptative activée", "LUMINOSITÉ AUTO", "ACTIVÉE"),
+    ADAPTIVE_OFF("Luminosité adaptative désactivée", "Luminosité adaptative désactivée", "LUMINOSITÉ AUTO", "DÉSACTIVÉE"),
+    DARK_ON("Thème sombre activé", "Le thème sombre système est activé", "THÈME SOMBRE", "ACTIVÉ"),
+    DARK_OFF("Thème sombre désactivé", "Le thème sombre système est désactivé", "THÈME SOMBRE", "DÉSACTIVÉ"),
+    ROTATE_ON("Rotation auto activée", "Rotation automatique activée", "ROTATION AUTO", "ACTIVÉE"),
+    ROTATE_OFF("Rotation auto désactivée", "Rotation automatique désactivée", "ROTATION AUTO", "DÉSACTIVÉE"),
+    SOUND_PROFILE("Profil sonore modifié", "Silencieux, vibreur ou sonnerie", "SON", "PROFIL"),
+    USB_ON("USB connecté", "Un appareil USB est branché", "USB", "CONNECTÉ"),
+    USB_OFF("USB déconnecté", "Un appareil USB est débranché", "USB", "DÉCONNECTÉ"),
+}
+
+enum class Integration(val title: String, val desc: String) {
+    MEDIA("Lecteur multimédia", "Musique, podcasts et livres audio"),
+    GRAVL("Gravl", "Minuteurs de repos d'entraînement"),
+    NAVIGATION("Navigation", "Guidage Google Maps"),
+    FLASHLIGHT("Lampe torche", "Contrôle de la luminosité"),
+    CLOCK("Horloge", "Minuteurs et chronomètres"),
+    CHARGING("Charge", "Niveau et état de charge"),
+    SPORTS("Scores sportifs", "Scores et matchs en direct"),
+    VOICE("Enregistrement vocal", "Activité de Google Recorder"),
+    PROGRESS("Progression", "Progression en direct"),
+}
+
+class LiveAction(val label: String, val run: () -> Unit)
+
+class LiveItem(
+    val integration: Integration,
+    val title: String,
+    val subtitle: String? = null,
+    val progress: Int? = null,
+    val ttlMs: Long = 0,
+    val actions: List<LiveAction> = emptyList(),
+    val open: (() -> Unit)? = null,
+)
+
+sealed interface Signal {
+    class Event(val type: IslandEvent, val detail: String? = null, val force: Boolean = false) : Signal
+    class Live(val item: LiveItem, val force: Boolean = false) : Signal
+    class Clear(val integration: Integration) : Signal
+}
+
+object IslandBus {
+    val flow = MutableSharedFlow<Signal>(extraBufferCapacity = 64)
+    fun emit(s: Signal) { flow.tryEmit(s) }
+}
+
+object Prefs {
+    private fun sp(c: Context) = c.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)
+    fun bool(c: Context, k: String, d: Boolean = true) = sp(c).getBoolean(k, d)
+    fun putBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
+    fun int(c: Context, k: String, d: Int) = sp(c).getInt(k, d)
+    fun putInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
+    fun eventOn(c: Context, e: IslandEvent) = bool(c, "ev_${e.name}")
+    fun putEventOn(c: Context, e: IslandEvent, v: Boolean) = putBool(c, "ev_${e.name}", v)
+    fun integrationOn(c: Context, i: Integration) = bool(c, "in_${i.name}")
+    fun putIntegrationOn(c: Context, i: Integration, v: Boolean) = putBool(c, "in_${i.name}", v)
+    fun reset(c: Context, keys: List<String>) = sp(c).edit().apply { keys.forEach { remove(it) } }.apply()
+    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill")
+    val PALETTE = listOf(0xFF000000, 0xFF1C1C1E, 0xFFFFFFFF, 0xFFD71921, 0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFF9F0A).map { it.toInt() }
+    fun order(c: Context): List<Integration> {
+        val saved = (sp(c).getString("order", "") ?: "").split(",")
+            .mapNotNull { runCatching { Integration.valueOf(it) }.getOrNull() }
+        return saved + Integration.values().filter { it !in saved }
+    }
+    fun setOrder(c: Context, l: List<Integration>) =
+        sp(c).edit().putString("order", l.joinToString(",") { it.name }).apply()
+}
