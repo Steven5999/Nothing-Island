@@ -38,6 +38,8 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
+private const val SPLASH_POOL = "ABCDEFGHKLMNOPRSTUVXYZ0123456789#%*+=/"
+
 /**
  * Animation de démarrage : un point rouge (la caméra) s'allume au centre, une onde fait apparaître une grille de points
  * matricielle, le point s'ouvre en île, puis le nom s'écrit lettre par lettre. Toucher l'écran passe l'animation.
@@ -144,9 +146,11 @@ fun SplashScreen(onReveal: () -> Unit, onDone: () -> Unit) {
             val baseY = cy + 92f * d
             title.forEachIndexed { i, ch ->
                 val a = (t * (title.length + 4) - i).coerceIn(0f, 1f)
+                // Le glyphe se décode : quelques caractères au hasard avant de se fixer
+                val shown = if (a > 0f && a < 0.85f && !ch.isWhitespace()) SPLASH_POOL[((t * 90).toInt() + i * 7) % SPLASH_POOL.length] else ch
                 paint.color = android.graphics.Color.WHITE
-                paint.alpha = (a * 255).toInt()
-                c.nativeCanvas.drawText(ch.toString(), x0, baseY + (1f - a) * 12f * d, paint)
+                paint.alpha = (a.coerceAtLeast(if (a > 0f) 0.5f else 0f) * 255).toInt()
+                c.nativeCanvas.drawText(shown.toString(), x0, baseY + (1f - a) * 12f * d, paint)
                 x0 += widths[i] + spacing
             }
             paint.textSize = 11f * d

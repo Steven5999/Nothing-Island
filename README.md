@@ -16,3 +16,13 @@ Dans l'app, onglet MAJ : vérifie, télécharge et installe.
 
 ## Police Nothing
 Ajoute `app/src/main/res/font/ndot.ttf` (Ndot 57 ou la police libre "Doto") : elle est utilisée partout automatiquement.
+
+## Réglages de base (v1.9.0)
+Position X 0 · Y 12 · Largeur 75 · Hauteur 16 · Taille globale 90 % · Marge caméra 4 ·
+Island max 45 % · Marge d'écran 24 · Carte 310 × 160 dp.
+Ils sont définis dans `Defaults` (Model.kt). Sur une installation existante, les valeurs déjà enregistrées
+priment : ouvre « Taille et position » puis « Tout réinitialiser » pour appliquer les réglages de base.
+
+## Animations
+`Motion.kt` regroupe le langage de mouvement : ressorts (`SpringInterp`), courbes (`Motion.EMPH/STD/EXIT`)
+et le texte « décodé » comme un afficheur à points (`Scramble` côté Island, `ScrambleText` / `RollText` dans l'appli).

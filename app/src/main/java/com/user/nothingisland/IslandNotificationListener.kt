@@ -129,8 +129,17 @@ class IslandNotificationListener : NotificationListenerService() {
         val p = ex.getInt(Notification.EXTRA_PROGRESS)
         val pct = if (max > 0 && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) p * 100 / max else null
         val app = appLabel(sbn.packageName).uppercase()
+        // Appel : boutons Répondre / Refuser repris de la notification
+        val acts = if (i == Integration.CALLS) n.actions.orEmpty().take(2).mapNotNull { a ->
+            a.title?.toString()?.takeIf { it.isNotBlank() }?.let { t -> LiveAction(t.uppercase()) { runCatching { a.actionIntent?.send() } } }
+        } else emptyList()
+        val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
+        val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
         val card = when (i) {
-            Integration.CALLS -> null
+            // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle s'ouvre toute seule et sonne.
+            Integration.CALLS ->
+                CardData(title.take(40), sub, app, GlyphView.DOT, compact = title.take(12),
+                    buttons = acts, autoOpen = true, ring = incoming)
             Integration.MESSAGES ->
                 CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
             Integration.REMINDERS ->
@@ -144,12 +153,6 @@ class IslandNotificationListener : NotificationListenerService() {
             else ->
                 CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
         }
-        // Appel : boutons Répondre / Refuser repris de la notification
-        val acts = if (i == Integration.CALLS) n.actions.orEmpty().take(2).mapNotNull { a ->
-            a.title?.toString()?.takeIf { it.isNotBlank() }?.let { t -> LiveAction(t.uppercase()) { runCatching { a.actionIntent?.send() } } }
-        } else emptyList()
-        val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
-        val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
         val ttl = when (i) { Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L; else -> 0L }
         IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), sub, pct, ttlMs = ttl, actions = acts,

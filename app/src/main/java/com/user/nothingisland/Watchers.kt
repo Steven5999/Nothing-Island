@@ -205,6 +205,7 @@ class Watchers(private val ctx: Context) {
             "LAMPE TORCHE", if (max > 1) "${curLvl * 100 / max} % INTENSITÉ" else "ALLUMÉE", null, GlyphView.POWER,
             compact = "ON",
             level = if (max > 1) curLvl / max.toFloat() else -1f,
+            levelSuffix = if (max > 1) "INTENSITÉ" else null,
             onLevel = { f -> if (Build.VERSION.SDK_INT >= 33) runCatching { cam.turnOnTorchWithStrengthLevel(id, (f * max).toInt().coerceIn(1, max)) } },
             action = { runCatching { cam.setTorchMode(id, false) } },
         )

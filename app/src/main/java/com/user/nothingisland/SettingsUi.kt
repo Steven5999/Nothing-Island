@@ -63,7 +63,7 @@ fun SubScreen(
                 Row(Modifier.padding(top = 20.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundBtn(Icons.AutoMirrored.Rounded.ArrowBack, NWhite, onBack)
                     Spacer(Modifier.width(14.dp))
-                    Text(title, fontFamily = dotFont(), fontSize = 28.sp, color = NWhite)
+                    ScrambleText(title, fontFamily = dotFont(), fontSize = 28.sp, color = NWhite, durationMs = 560)
                 }
             }
             content()
@@ -120,7 +120,7 @@ fun NumberSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = NWhite, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(10.dp))
-            Text("$value$unit", fontFamily = dotFont(), color = NGray, fontSize = 15.sp)
+            RollText(value, suffix = unit, color = NGray, fontSize = 15.sp, fontFamily = dotFont())
             Spacer(Modifier.weight(1f))
             if (resetLabel != null && onReset != null) {
                 Text(
@@ -309,9 +309,12 @@ fun AnimPreview(
             ) {
                 Box(Modifier.size(6.dp).graphicsLayer { scaleX = dotS.value; scaleY = dotS.value }.clip(CircleShape).background(NRed))
                 Spacer(Modifier.width(6.dp))
-                Text("BATTERIE", fontFamily = dotFont(), color = Color.White, fontSize = 9.sp, maxLines = 1)
-                Spacer(Modifier.weight(1f))
-                Text("FAIBLE", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, maxLines = 1)
+                // Le texte se décode à chaque ouverture, comme sur le vrai Island
+                key(open) {
+                    ScrambleText("BATTERIE", fontFamily = dotFont(), color = Color.White, fontSize = 9.sp, durationMs = 420, delayMs = (dur * 0.4f).toInt())
+                    Spacer(Modifier.weight(1f))
+                    ScrambleText("FAIBLE", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, durationMs = 420, delayMs = (dur * 0.4f).toInt() + 60)
+                }
             }
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp)
@@ -368,12 +371,12 @@ fun LimitsPreview(maxWPct: Int, edge: Int, cardW: Int, cardH: Int) {
 fun SizePositionScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
-    var x by remember { mutableIntStateOf(Prefs.int(ctx, "adj_x", 0)) }
-    var y by remember { mutableIntStateOf(Prefs.int(ctx, "adj_y", 0)) }
-    var mw by remember { mutableIntStateOf(Prefs.int(ctx, "max_w_pct", 100)) }
-    var edge by remember { mutableIntStateOf(Prefs.int(ctx, "edge_margin", 24)) }
-    var cardW by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_w", 310)) }
-    var cardH by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_h", 160)) }
+    var x by remember { mutableIntStateOf(Prefs.int(ctx, "adj_x", Defaults.ADJ_X)) }
+    var y by remember { mutableIntStateOf(Prefs.int(ctx, "adj_y", Defaults.ADJ_Y)) }
+    var mw by remember { mutableIntStateOf(Prefs.int(ctx, "max_w_pct", Defaults.MAX_W_PCT)) }
+    var edge by remember { mutableIntStateOf(Prefs.int(ctx, "edge_margin", Defaults.EDGE_MARGIN)) }
+    var cardW by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_w", Defaults.MAX_CARD_W)) }
+    var cardH by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_h", Defaults.MAX_CARD_H)) }
 
     // Le viseur n'existe que sur cet écran (et seulement quand l'appli est au premier plan)
     LifecycleResumeEffect(Unit) {
@@ -390,14 +393,14 @@ fun SizePositionScreen(onBack: () -> Unit) {
         item {
             key(tick) {
                 NCard {
-                    PrefSlider("Position X", "adj_x", 0, -80, 80, " dp", resetLabel = "Centrer", tick = tick,
+                    PrefSlider("Position X", "adj_x", Defaults.ADJ_X, -80, 80, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.ChevronLeft, plusIcon = Icons.Rounded.ChevronRight) { x = it }
-                    PrefSlider("Position Y", "adj_y", 0, -40, 40, " dp", resetLabel = "Centrer", tick = tick,
+                    PrefSlider("Position Y", "adj_y", Defaults.ADJ_Y, -40, 40, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown) { y = it }
-                    PrefSlider("Largeur", "len_adj", 0, -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Hauteur", "h_adj", 0, -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Taille globale", "size_pct", 90, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Marge autour de la caméra", "gap_adj", 4, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Largeur", "len_adj", Defaults.LEN_ADJ, -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Hauteur", "h_adj", Defaults.H_ADJ, -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Taille globale", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Marge autour de la caméra", "gap_adj", Defaults.GAP_ADJ, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -408,10 +411,10 @@ fun SizePositionScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
-                    PrefSlider("Largeur max d'Island", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
-                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it; IslandService.overlay?.showLimits() }
-                    PrefSlider("Largeur max de la carte", "max_card_w", 310, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
-                    PrefSlider("Hauteur max de la carte", "max_card_h", 160, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max d'Island", "max_w_pct", Defaults.MAX_W_PCT, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Marge d'écran", "edge_margin", Defaults.EDGE_MARGIN, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max de la carte", "max_card_w", Defaults.MAX_CARD_W, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Hauteur max de la carte", "max_card_h", Defaults.MAX_CARD_H, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }
                     DotDivider()
                     PrefToggle("Visuel sur Island", "Affiche les limites directement sur ton écran, à la place réelle d'Island. Sinon, seulement quand tu règles un curseur.", "limits_live", false, tick) { IslandService.overlay?.showLimits() }
                 }
@@ -419,7 +422,8 @@ fun SizePositionScreen(onBack: () -> Unit) {
             Hint("Island et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. Carte par défaut : 310 × 160 dp. La position est aussi bornée pour rester dans l'écran.")
             ResetButton("Tout réinitialiser") {
                 resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h"))
-                x = 0; y = 0; mw = 100; edge = 24; cardW = 310; cardH = 160; tick++
+                x = Defaults.ADJ_X; y = Defaults.ADJ_Y; mw = Defaults.MAX_W_PCT; edge = Defaults.EDGE_MARGIN
+                cardW = Defaults.MAX_CARD_W; cardH = Defaults.MAX_CARD_H; tick++
             }
         }
     }
@@ -562,7 +566,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var shape by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "idle_shape", 0)) }
-    var scale by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "size_pct", 90)) }
+    var scale by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT)) }
     SubScreen("Apparence", onBack) {
         item {
             Spacer(Modifier.height(16.dp))
@@ -576,8 +580,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     DotDivider()
                     PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
                     DotDivider()
-                    PrefSlider("Échelle", "size_pct", 90, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
-                    PrefSlider("Marge autour de la caméra", "gap_adj", 4, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Échelle", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
+                    PrefSlider("Marge autour de la caméra", "gap_adj", Defaults.GAP_ADJ, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
                 SectionTitle("Forme et contour")
@@ -594,7 +598,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
                 SectionTitle("Style musique et capsule")
                 NCard {
-                    PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette", "dynamic_color", true)
+                    PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette (sinon : noir et rouge Nothing)", "dynamic_color", Defaults.DYNAMIC_COLOR)
                     DotDivider()
                     PrefSwitch("Pochette qui tourne", "Fait tourner la pochette pendant la lecture", "spin_art", true)
                     DotDivider()

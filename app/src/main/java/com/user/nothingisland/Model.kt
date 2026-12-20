@@ -65,6 +65,14 @@ class CardData(
     val action: (() -> Unit)? = null,
     /** Texte libre sous la valeur (aperçu d'un message, détail d'un rappel). */
     val body: String? = null,
+    /** Boutons d'action en bas de la carte (appel : Refuser / Répondre). Le dernier est mis en avant en rouge. */
+    val buttons: List<LiveAction> = emptyList(),
+    /** La carte s'ouvre toute seule (appel entrant) et ne se replie pas au bout de 10 s. */
+    val autoOpen: Boolean = false,
+    /** Anime la carte comme un téléphone qui sonne. */
+    val ring: Boolean = false,
+    /** Texte après le pourcentage du curseur (ex. « INTENSITÉ »), mis à jour en direct quand on glisse. */
+    val levelSuffix: String? = null,
 )
 
 class MediaControls(
@@ -101,6 +109,22 @@ sealed interface Signal {
 object IslandBus {
     val flow = MutableSharedFlow<Signal>(extraBufferCapacity = 64)
     fun emit(s: Signal) { flow.tryEmit(s) }
+}
+
+/** Réglages de base (captures de référence) : position, taille et limites d'Island. */
+object Defaults {
+    const val ADJ_X = 0
+    const val ADJ_Y = 12
+    const val LEN_ADJ = 75
+    const val H_ADJ = 16
+    const val SIZE_PCT = 90
+    const val GAP_ADJ = 4
+    const val MAX_W_PCT = 45
+    const val EDGE_MARGIN = 24
+    const val MAX_CARD_W = 310
+    const val MAX_CARD_H = 160
+    /** Style Nothing : carte musique noire à accent rouge (la couleur de pochette reste un choix). */
+    const val DYNAMIC_COLOR = false
 }
 
 object Prefs {

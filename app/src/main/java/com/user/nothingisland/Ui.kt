@@ -88,7 +88,7 @@ fun NTheme(content: @Composable () -> Unit) = MaterialTheme(
 fun SectionTitle(t: String) = Row(Modifier.padding(start = 8.dp, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
     Box(Modifier.size(5.dp).clip(CircleShape).background(NRed))
     Spacer(Modifier.width(8.dp))
-    Text(t.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 13.sp, letterSpacing = 1.5.sp)
+    ScrambleText(t.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 13.sp, letterSpacing = 1.5.sp, durationMs = 460)
 }
 
 /** Carte Nothing : fond noir doux, fin liseré, et entrée en fondu + glissement la première fois qu'elle apparaît. */
@@ -169,7 +169,7 @@ fun Screen(title: String, content: LazyListScope.() -> Unit) = LazyColumn(
         Row(Modifier.padding(top = 24.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PulseDot(6.dp)
             Spacer(Modifier.width(6.dp))
-            Text(title, fontFamily = dotFont(), fontSize = 34.sp, color = NWhite, maxLines = 1)
+            ScrambleText(title, fontFamily = dotFont(), fontSize = 34.sp, color = NWhite, durationMs = 620)
         }
     }
     content()
@@ -232,9 +232,11 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         return@whenIslandReady
     }
     if (i == Integration.CALLS) {
+        val buttons = listOf(LiveAction("REFUSER") {}, LiveAction("RÉPONDRE") {})
         IslandBus.emit(Signal.Live(LiveItem(
-            i, "Maman", "APPEL ENTRANT", ttlMs = 6000,
-            actions = listOf(LiveAction("REFUSER") {}, LiveAction("RÉPONDRE") {}),
+            i, "Maman", "APPEL ENTRANT", ttlMs = 8000, actions = buttons,
+            card = CardData("Maman", "APPEL ENTRANT", "TÉLÉPHONE", GlyphView.DOT, compact = "Maman",
+                buttons = buttons, autoOpen = true, ring = true),
         ), force = true))
         return@whenIslandReady
     }
@@ -243,7 +245,7 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         Integration.REMINDERS -> CardData("Réunion d'équipe", "RAPPEL", "DANS 10 MIN", GlyphView.HOURGLASS, compact = "Réunion", body = "Salle 3 · 14:30")
         Integration.DELIVERY -> CardData("Ton livreur arrive", "LIVRAISON", "UBER EATS", GlyphView.BOLT, compact = "4 MIN", body = "Arrivée estimée dans 4 minutes")
         Integration.CLOCK, Integration.GRAVL -> CardData("00:45", "TEMPS DE REPOS", "EXEMPLE", GlyphView.HOURGLASS, compact = "00:45")
-        Integration.FLASHLIGHT -> CardData("LAMPE TORCHE", "70 % INTENSITÉ", null, GlyphView.POWER, compact = "ON", level = 0.7f, onLevel = {}, action = {})
+        Integration.FLASHLIGHT -> CardData("LAMPE TORCHE", "70 % INTENSITÉ", null, GlyphView.POWER, compact = "ON", level = 0.7f, onLevel = {}, action = {}, levelSuffix = "INTENSITÉ")
         Integration.CHARGING -> CardData("55 %", "EN CHARGE", "45 MIN RESTANTES", GlyphView.BOLT, compact = "55 %",
             stats = listOf("3,9 V", "24,0 W", "30,0 °C"), fill = 0.55f)
         Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.BOLT, compact = "60 %")
@@ -383,13 +385,12 @@ fun HeroCard(running: Boolean, onToggle: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PulseDot(6.dp, if (running) NRed else NGray, running)
                     Spacer(Modifier.width(2.dp))
-                    AnimatedContent(
-                        targetState = running,
-                        transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(220))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(140))) },
-                        label = "status",
-                    ) { on -> Text(if (on) "ACTIF" else "ARRÊTÉ", fontFamily = dotFont(), color = NWhite, fontSize = 36.sp) }
+                    ScrambleText(if (running) "ACTIF" else "ARRÊTÉ", fontFamily = dotFont(), color = NWhite, fontSize = 36.sp, durationMs = 560)
                 }
-                Text(if (running) "Island est affiché sur ton écran" else "Touche le bouton pour l'afficher", color = NGray, fontSize = 13.sp)
+                ScrambleText(
+                    if (running) "Island est affiché sur ton écran" else "Touche le bouton pour l'afficher",
+                    color = NGray, fontSize = 13.sp, durationMs = 640, delayMs = 120, maxLines = 2,
+                )
             }
             Box(
                 Modifier.size(72.dp).bounceClick(onToggle).clip(CircleShape).background(btn)
@@ -688,7 +689,7 @@ fun UpdateScreen() {
             NCard {
                 Column(Modifier.padding(vertical = 14.dp)) {
                     Text("VERSION ACTUELLE", fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
-                    Text(BuildConfig.VERSION_NAME, fontFamily = dotFont(), color = NWhite, fontSize = 40.sp)
+                    ScrambleText(BuildConfig.VERSION_NAME, fontFamily = dotFont(), color = NWhite, fontSize = 40.sp, durationMs = 700)
                     Text("github.com/${BuildConfig.GITHUB_REPO}", color = NGray, fontSize = 13.sp)
                 }
             }
@@ -699,7 +700,7 @@ fun UpdateScreen() {
                 Column(Modifier.padding(vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (busy) { PulseDot(4.dp); Spacer(Modifier.width(6.dp)) }
-                        Text(status, color = NWhite, fontSize = 16.sp)
+                        ScrambleText(status, color = NWhite, fontSize = 16.sp, durationMs = 520)
                     }
                     release?.let { r ->
                         if (r.notes.isNotBlank()) Text(r.notes.take(400), color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
