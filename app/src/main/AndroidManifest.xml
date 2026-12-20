@@ -10,7 +10,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-<<<<<<< HEAD
     <uses-permission android:name="android.permission.VIBRATE" />
     <queries>
         <intent>
@@ -18,8 +17,6 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application

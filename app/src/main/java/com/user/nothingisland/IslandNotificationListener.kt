@@ -51,7 +51,6 @@ class IslandNotificationListener : NotificationListenerService() {
 
     private fun pushMedia() {
         val c = ctrls.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-<<<<<<< HEAD
             ?: ctrls.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PAUSED && it.metadata != null }
         if (c == null) { IslandBus.emit(Signal.Clear(Integration.MEDIA)); return }
         val st = c.playbackState
@@ -67,21 +66,12 @@ class IslandNotificationListener : NotificationListenerService() {
         val ttl = if (playing) 0L else Prefs.int(this, "media_collapse", 30) * 1000L
         IslandBus.emit(Signal.Live(LiveItem(
             Integration.MEDIA, title, artist, ttlMs = ttl,
-=======
-        if (c == null) { IslandBus.emit(Signal.Clear(Integration.MEDIA)); return }
-        val md = c.metadata
-        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "LECTURE"
-        val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-        IslandBus.emit(Signal.Live(LiveItem(
-            Integration.MEDIA, "♪  $title".take(42), artist,
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             actions = listOf(
                 LiveAction("◀◀") { c.transportControls.skipToPrevious() },
                 LiveAction("❚❚") { c.transportControls.pause() },
                 LiveAction("▶▶") { c.transportControls.skipToNext() },
             ),
             open = { runCatching { c.sessionActivity?.send() } },
-<<<<<<< HEAD
             art = art,
             controls = MediaControls(
                 prev = { c.transportControls.skipToPrevious() },
@@ -97,8 +87,6 @@ class IslandNotificationListener : NotificationListenerService() {
             playing = playing,
             stamp = if (upd > 0) upd else android.os.SystemClock.elapsedRealtime(),
             speed = st?.playbackSpeed ?: 1f,
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         )))
     }
 
@@ -129,7 +117,6 @@ class IslandNotificationListener : NotificationListenerService() {
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX)
         val p = ex.getInt(Notification.EXTRA_PROGRESS)
         val pct = if (max > 0 && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) p * 100 / max else null
-<<<<<<< HEAD
         val card = when (i) {
             Integration.CLOCK, Integration.GRAVL ->
                 CardData(text ?: title, title, null, GlyphView.HOURGLASS, compact = text ?: title.take(10))
@@ -139,9 +126,6 @@ class IslandNotificationListener : NotificationListenerService() {
                 CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
         }
         IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), text, pct, open = { runCatching { n.contentIntent?.send() } }, card = card)))
-=======
-        IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), text, pct, open = { runCatching { n.contentIntent?.send() } })))
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn, false)

@@ -18,7 +18,6 @@ class IslandAccessibilityService : AccessibilityService() {
         IslandService.instance?.buildOverlay()
     }
 
-<<<<<<< HEAD
     /** Mémorise seulement le nom du paquet au premier plan (pour la visibilité par application). */
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
@@ -27,9 +26,6 @@ class IslandAccessibilityService : AccessibilityService() {
             pkg.contains("inputmethod") || pkg.contains("keyboard")
         if (system) ov.refresh() else ov.setForeground(pkg)
     }
-=======
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {

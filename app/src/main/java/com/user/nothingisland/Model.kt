@@ -1,10 +1,7 @@
 package com.user.nothingisland
 
 import android.content.Context
-<<<<<<< HEAD
 import android.graphics.Bitmap
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 enum class IslandEvent(val title: String, val desc: String, val label: String, val detail: String) {
@@ -50,7 +47,6 @@ enum class Integration(val title: String, val desc: String) {
 
 class LiveAction(val label: String, val run: () -> Unit)
 
-<<<<<<< HEAD
 /** Données d'une carte agrandie (minuteur, lampe, charge, etc.). */
 class CardData(
     val big: String,
@@ -72,8 +68,6 @@ class MediaControls(
     val seek: ((Long) -> Unit)? = null,
 )
 
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 class LiveItem(
     val integration: Integration,
     val title: String,
@@ -82,7 +76,6 @@ class LiveItem(
     val ttlMs: Long = 0,
     val actions: List<LiveAction> = emptyList(),
     val open: (() -> Unit)? = null,
-<<<<<<< HEAD
     val art: Bitmap? = null,
     val controls: MediaControls? = null,
     val posMs: Long = -1,
@@ -91,8 +84,6 @@ class LiveItem(
     val stamp: Long = 0,
     val speed: Float = 1f,
     val card: CardData? = null,
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 )
 
 sealed interface Signal {
@@ -117,11 +108,7 @@ object Prefs {
     fun integrationOn(c: Context, i: Integration) = bool(c, "in_${i.name}")
     fun putIntegrationOn(c: Context, i: Integration, v: Boolean) = putBool(c, "in_${i.name}", v)
     fun reset(c: Context, keys: List<String>) = sp(c).edit().apply { keys.forEach { remove(it) } }.apply()
-<<<<<<< HEAD
-    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape", "glow", "c_glow", "h_adj", "dynamic_color", "spin_art", "burnin", "media_collapse", "adj_x", "adj_y", "bounce", "anim_style", "reduce_anim", "idle_shape")
-=======
-    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape")
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
+    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape", "glow", "c_glow", "h_adj", "dynamic_color", "spin_art", "burnin", "media_collapse", "adj_x", "adj_y", "bounce", "anim_style", "reduce_anim", "idle_shape", "fx_level", "press_fx", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")
     val PALETTE = listOf(0xFF000000, 0xFF1C1C1E, 0xFFFFFFFF, 0xFFD71921, 0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFF9F0A).map { it.toInt() }
     fun order(c: Context): List<Integration> {
         val saved = (sp(c).getString("order", "") ?: "").split(",")

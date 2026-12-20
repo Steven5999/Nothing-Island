@@ -49,12 +49,9 @@ if not exist .git (
   git remote add origin https://github.com/%REPO%.git
 )
 
-<<<<<<< HEAD
 gh release view v%V% --repo %REPO% >nul 2>nul
 if not errorlevel 1 (echo   La version v%V% existe deja sur GitHub. Choisis un numero plus grand. & exit /b 1)
 
-=======
->>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 echo.
 echo  [3/5] Version
 powershell -NoProfile -Command "$p='gradle.properties'; $c=Get-Content $p; $vc=([int](($c | Select-String '^versionCode=').Line.Split('=')[1]))+1; $c=$c -replace '^versionName=.*','versionName=%V%' -replace '^versionCode=.*',('versionCode='+$vc); Set-Content $p $c"

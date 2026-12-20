@@ -21,16 +21,22 @@ object Updater {
             .openConnection() as HttpURLConnection
         c.setRequestProperty("Accept", "application/vnd.github+json")
         c.connectTimeout = 10000; c.readTimeout = 15000
-        if (c.responseCode == 404) return@withContext null
-        val j = JSONObject(c.inputStream.bufferedReader().readText())
+        try {
+            if (c.responseCode == 404) return@withContext null
+            if (c.responseCode != 200) throw IllegalStateException("GitHub a répondu HTTP ${c.responseCode}")
+            return@withContext parse(JSONObject(c.inputStream.bufferedReader().readText()))
+        } finally { c.disconnect() }
+    }
+
+    private fun parse(j: JSONObject): Release? {
         val assets = j.getJSONArray("assets")
         var url: String? = null
         for (k in 0 until assets.length()) {
             val a = assets.getJSONObject(k)
             if (a.getString("name").endsWith(".apk")) { url = a.getString("browser_download_url"); break }
         }
-        if (url == null) return@withContext null
-        Release(j.getString("tag_name").removePrefix("v"), j.optString("body"), url)
+        if (url == null) return null
+        return Release(j.getString("tag_name").removePrefix("v"), j.optString("body"), url)
     }
 
     fun isNewer(remote: String, local: String): Boolean {
@@ -48,6 +54,7 @@ object Updater {
         val out = File(dir, "NothingIsland-${r.version}.apk")
         val c = URL(r.apkUrl).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 30000
+        if (c.responseCode != 200) throw IllegalStateException("Téléchargement impossible (HTTP ${c.responseCode})")
         val total = c.contentLengthLong
         c.inputStream.use { input ->
             out.outputStream().use { o ->
@@ -62,12 +69,28 @@ object Updater {
         out
     }
 
+    /** Vérifie avant l'installation : signature identique et version plus récente. Renvoie un message d'erreur clair sinon. */
+    @Suppress("DEPRECATION")
+    private fun precheck(ctx: Context, apk: File): String? = runCatching {
+        val pm = ctx.packageManager
+        val flag = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val cand = pm.getPackageArchiveInfo(apk.path, flag) ?: return@runCatching "APK illisible ou corrompu."
+        val cur = pm.getPackageInfo(ctx.packageName, flag)
+        if (cand.longVersionCode <= cur.longVersionCode) return@runCatching "Cette version n'est pas plus récente que celle installée."
+        val a = cand.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
+        val b = cur.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
+        if (a != null && b != null && a != b)
+            "Signature différente : désinstalle Nothing Island puis installe l'APK de la release une seule fois."
+        else null
+    }.getOrNull()
+
     fun install(ctx: Context, apk: File) {
         if (!ctx.packageManager.canRequestPackageInstalls()) {
             ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
+        precheck(ctx, apk)?.let { throw IllegalStateException(it) }
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", apk)
         ctx.startActivity(Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")

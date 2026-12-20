@@ -6,6 +6,8 @@ import android.os.VibratorManager
 
 /** Vibrations de l'île. Intensité : 0 = aucune, 1 = légère, 2 = moyenne, 3 = forte. */
 object Haptics {
+    @Volatile private var vib: android.os.Vibrator? = null
+
     /** group : "open" (ouverture/fermeture), "gesture" (appuis, balayages), "app" (réglages de l'appli). */
     fun pulse(c: Context, group: String) {
         if (!Prefs.bool(c, "haptic_$group", true)) return
@@ -19,8 +21,8 @@ object Haptics {
         if (level <= 0) return
         val (ms, amp) = when (level) { 1 -> 12L to 60; 2 -> 20L to 130; else -> 32L to 255 }
         runCatching {
-            val vib = c.applicationContext.getSystemService(VibratorManager::class.java).defaultVibrator
-            vib.vibrate(VibrationEffect.createOneShot(ms, amp))
+            val v = vib ?: c.applicationContext.getSystemService(VibratorManager::class.java).defaultVibrator.also { vib = it }
+            v.vibrate(VibrationEffect.createOneShot(ms, amp))
         }
     }
 }

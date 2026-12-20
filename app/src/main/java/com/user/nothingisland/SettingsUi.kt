@@ -140,7 +140,10 @@ fun PrefSlider(
 ) {
     val ctx = LocalContext.current
     var v by remember(tick) { mutableIntStateOf(Prefs.int(ctx, key, def)) }
-    fun set(n: Int) { v = n; Prefs.putInt(ctx, key, n); onValue(n); IslandService.overlay?.applyStyle() }
+    fun set(n: Int) {
+        v = n; Prefs.putInt(ctx, key, n); onValue(n)
+        if (key == "adj_x" || key == "adj_y") IslandService.overlay?.reposition() else IslandService.overlay?.applyStyle()
+    }
     NumberSlider(label, v, min, max, unit, step, { set(it) }, resetLabel, { set(def) }, minusIcon, plusIcon)
 }
 
@@ -240,8 +243,19 @@ fun SizePositionScreen(onBack: () -> Unit) {
                 }
             }
             Hint("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si l'île est décalée.")
+            SectionTitle("Limites (anti-débordement)")
+            key(tick) {
+                NCard {
+                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Hint("L'île et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. La position est aussi bornée pour rester dans l'écran.")
             ResetButton("Tout réinitialiser") {
-                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj")); x = 0; y = 0; tick++
+                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")); x = 0; y = 0; tick++
             }
         }
     }
@@ -271,10 +285,16 @@ fun AnimationsScreen(onBack: () -> Unit) {
                     }, resetLabel = "Réinitialiser", onReset = { ms = 380; Prefs.putInt(ctx, "anim_ms", 380) })
                     Spacer(Modifier.height(8.dp))
                 }
+                PrefSegmented("Intensité des effets", listOf("Aucun", "Normal", "Intense"), "fx_level", 1, tick)
+                Hint("Normal : éclat du contour et pulsation du point. Intense : en plus, pop élastique de la capsule.")
                 SectionTitle("Autre")
-                NCard { PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) }
+                NCard {
+                    PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick)
+                    DotDivider()
+                    PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick)
+                }
             }
-            ResetButton { resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim")); tick++ }
+            ResetButton { resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx")); tick++ }
         }
     }
 }
