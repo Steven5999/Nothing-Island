@@ -18,6 +18,7 @@ class IslandService : Service() {
     companion object {
         @Volatile var running = false
         var overlay: IslandOverlay? = null
+        @Volatile var instance: IslandService? = null
     }
 
     override fun onCreate() {
@@ -32,13 +33,21 @@ class IslandService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, n)
 
-        val ov = IslandOverlay(this)
-        ov.attach()
-        overlay = ov
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { IslandBus.flow.collect { ov.handle(it) } }
+        instance = this
+        buildOverlay(resync = false)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { IslandBus.flow.collect { overlay?.handle(it) } }
         watchers = Watchers(this).also { it.start() }
         running = true
         IslandNotificationListener.instance?.resync()
+    }
+
+    /** (Re)crée l'île : par-dessus la barre d'état si l'accessibilité est active, sinon overlay classique. */
+    fun buildOverlay(resync: Boolean = true) {
+        overlay?.detach()
+        val ov = IslandOverlay(this, IslandAccessibilityService.instance)
+        ov.attach()
+        overlay = ov
+        if (resync) IslandNotificationListener.instance?.resync()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -50,6 +59,7 @@ class IslandService : Service() {
 
     override fun onDestroy() {
         running = false
+        instance = null
         watchers?.stop()
         overlay?.detach()
         overlay = null

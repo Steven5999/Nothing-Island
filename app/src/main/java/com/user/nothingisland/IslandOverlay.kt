@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Display
+import android.view.Surface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -38,8 +39,8 @@ object Fonts {
  * Le texte n'est JAMAIS sous la caméra : la zone centrale est vide et fait la taille exacte du trou.
  * La position et la taille du trou sont détectées automatiquement (DisplayCutout).
  */
-class IslandOverlay(private val ctx: Context) {
-    private val wm = ctx.getSystemService(WindowManager::class.java)
+class IslandOverlay(private val ctx: Context, private val a11y: android.accessibilityservice.AccessibilityService? = null) {
+    private val wm = (a11y ?: ctx).getSystemService(WindowManager::class.java)
     private val h = Handler(Looper.getMainLooper())
     private val d = ctx.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
@@ -47,6 +48,20 @@ class IslandOverlay(private val ctx: Context) {
     private var scale = 1f
     private var idleMode = false
     private var opening = false
+    private var landscape = false
+    private val dispMgr = ctx.getSystemService(DisplayManager::class.java)
+    private fun screenW() = wm.currentWindowMetrics.bounds.width()
+    private fun hiddenByOrientation() = landscape && Prefs.bool(ctx, "hide_landscape", true)
+    private val dispListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+            val l = rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270
+            if (l != landscape) { landscape = l; detectCutout(); applyStyle() }
+        }
+    }
     private var camD = 0
     private var baseCw = 0
     private var baseCh = 0
@@ -153,27 +168,25 @@ class IslandOverlay(private val ctx: Context) {
 
     /** Lit la taille et la position brutes du trou de la caméra. */
     private fun detectCutout() {
-        val dm = ctx.resources.displayMetrics
         val disp = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val r = disp?.cutout?.boundingRectTop
         if (r != null && !r.isEmpty) {
             baseCw = r.width(); baseCh = r.height()
             baseCx = r.exactCenterX(); baseCy = r.top + minOf(r.height(), dp(30)) / 2f
         } else {
-            baseCw = dp(26); baseCh = dp(26); baseCx = dm.widthPixels / 2f; baseCy = dp(24).toFloat()
+            baseCw = dp(26); baseCh = dp(26); baseCx = screenW() / 2f; baseCy = dp(24).toFloat()
         }
     }
 
     /** Géométrie finale : trou caméra (borné) + réglages de taille de l'utilisateur. */
     private fun computeGeometry() {
-        val dm = ctx.resources.displayMetrics
         scale = Prefs.int(ctx, "size_pct", 90) / 100f
         val cw = baseCw.coerceIn(dp(8), dp(44))
         val ch = baseCh.coerceIn(dp(8), dp(30))
         camD = cw + dp(4)
         gapW = cw + dp(6 + Prefs.int(ctx, "gap_adj", 4))
         topH = maxOf((dp(32) * scale).toInt(), ch + dp(4))
-        autoX = (baseCx - dm.widthPixels / 2f).toInt()
+        autoX = (baseCx - screenW() / 2f).toInt()
         autoY = (baseCy - topH / 2f).toInt()
     }
 
@@ -185,6 +198,8 @@ class IslandOverlay(private val ctx: Context) {
         val sub = (text and 0x00FFFFFF) or (0xB0 shl 24)
         titleTv.setTextColor(text); titleTv.textSize = maxOf(8f, 12f * scale)
         subTv.setTextColor(sub); subTv.textSize = maxOf(8f, 12f * scale)
+        val tmax = (dp(84) * scale.coerceAtLeast(0.8f)).toInt()
+        titleTv.maxWidth = tmax; subTv.maxWidth = tmax
         (dot.background as GradientDrawable).setColor(accent)
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
@@ -206,7 +221,7 @@ class IslandOverlay(private val ctx: Context) {
     fun attach() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -214,6 +229,11 @@ class IslandOverlay(private val ctx: Context) {
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         params = lp
+        val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+        landscape = rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270
+        if (landscape) detectCutout()
+        dispMgr.registerDisplayListener(dispListener, h)
+        computeGeometry()
         applyOffsets()
         ensureAttached()
         render()
@@ -238,6 +258,7 @@ class IslandOverlay(private val ctx: Context) {
     }
 
     fun detach() {
+        runCatching { dispMgr.unregisterDisplayListener(dispListener) }
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
         runCatching { wm.removeView(root) }
@@ -284,6 +305,7 @@ class IslandOverlay(private val ctx: Context) {
 
     // ───────── Rendu ─────────
     private fun render() {
+        if (hiddenByOrientation()) { hide(); return }
         val ev = current
         val item = if (ev == null) topLive() else null
         idleMode = ev == null && item == null
@@ -351,12 +373,12 @@ class IslandOverlay(private val ctx: Context) {
         val d = animMs()
         root.animate().alpha(0f).setStartDelay(d * 4 / 10).setDuration(d * 4 / 10).withEndAction {
             root.animate().setStartDelay(0)
-            if (current == null && topLive() == null) root.visibility = View.INVISIBLE
+            if (hiddenByOrientation() || (current == null && topLive() == null)) root.visibility = View.INVISIBLE
         }.start()
     }
 
     private fun resize() {
-        val screenW = ctx.resources.displayMetrics.widthPixels
+        val sw = screenW()
         val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         leftBox.measure(unspec, unspec)
         rightBox.measure(unspec, unspec)
@@ -368,7 +390,7 @@ class IslandOverlay(private val ctx: Context) {
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
         tw += dp(Prefs.int(ctx, "len_adj", 0))
-        tw = maxOf(minOf(tw, screenW - dp(24)), gapW + dp(if (idleMode) 16 else 40))
+        tw = maxOf(minOf(tw, sw - dp(24)), gapW + dp(if (idleMode) 16 else 40))
         var th = topH
         if (below.visibility == View.VISIBLE) {
             below.measure(View.MeasureSpec.makeMeasureSpec(tw, View.MeasureSpec.EXACTLY), unspec)

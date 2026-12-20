@@ -136,8 +136,8 @@ fun Integration.icon(): ImageVector = when (this) {
 /** Lance le service si besoin, puis envoie le signal une fois l'île prête. */
 private fun whenIslandReady(ctx: Context, go: () -> Unit) {
     if (IslandService.running) { go(); return }
-    if (!Settings.canDrawOverlays(ctx)) {
-        Toast.makeText(ctx, "Autorise d'abord « Affichage par-dessus » (onglet ÎLE)", Toast.LENGTH_LONG).show(); return
+    if (!Settings.canDrawOverlays(ctx) && !a11yEnabled(ctx)) {
+        Toast.makeText(ctx, "Autorise d'abord l'accessibilité ou « Affichage par-dessus » (onglet ÎLE)", Toast.LENGTH_LONG).show(); return
     }
     Prefs.putBool(ctx, "service_on", true)
     ContextCompat.startForegroundService(ctx, Intent(ctx, IslandService::class.java))
@@ -235,6 +235,7 @@ fun HomeScreen() {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
     val overlayOk = remember(tick) { Settings.canDrawOverlays(ctx) }
+    val a11yOk = remember(tick) { a11yEnabled(ctx) }
     val listenerOk = remember(tick) { NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName) }
     val btOk = remember(tick) { ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED }
     val notifOk = remember(tick) { ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }
@@ -251,7 +252,7 @@ fun HomeScreen() {
                     TitleDesc("Nothing Island", "Affiche l'île dynamique en haut de l'écran", Modifier.weight(1f))
                     NSwitch(running) { want ->
                         if (want) {
-                            if (!overlayOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                            if (!overlayOk && !a11yOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                             else {
                                 Prefs.putBool(ctx, "service_on", true)
                                 ContextCompat.startForegroundService(ctx, Intent(ctx, IslandService::class.java))
@@ -269,7 +270,11 @@ fun HomeScreen() {
         item {
             SectionTitle("Autorisations")
             NCard {
-                PermRow("Affichage par-dessus", "Obligatoire pour dessiner l'île", overlayOk) {
+                PermRow("Accessibilité", "Recommandé : affiche l'île AU-DESSUS de la barre d'état (heure, icônes)", a11yOk) {
+                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                DotDivider()
+                PermRow("Affichage par-dessus", "Alternative : l'île passe sous la barre d'état", overlayOk) {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                 }
                 DotDivider()
@@ -313,6 +318,12 @@ fun HomeScreen() {
                     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         TitleDesc("Cercle de centrage", "Anneau bleu : place la caméra pile dedans avec les curseurs de position", Modifier.weight(1f))
                         NSwitch(guide) { guide = it; Prefs.putBool(ctx, "center_guide", it); IslandService.overlay?.applyStyle() }
+                    }
+                    DotDivider()
+                    var hl by remember { mutableStateOf(Prefs.bool(ctx, "hide_landscape", true)) }
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TitleDesc("Masquer en paysage", "Cache l'île quand tu regardes une vidéo en plein écran", Modifier.weight(1f))
+                        NSwitch(hl) { hl = it; Prefs.putBool(ctx, "hide_landscape", it); IslandService.overlay?.applyStyle() }
                     }
                     DotDivider()
                     StyleSlider("Taille", "size_pct", 90, 60, 140, " %")
