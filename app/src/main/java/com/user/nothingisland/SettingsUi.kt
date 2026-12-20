@@ -638,6 +638,14 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     ColorRow("Couleur d'accent (point, barre)", "c_accent", 0xFFD71921.toInt())
                     ColorRow("Couleur du contour", "c_outline", 0xFFFFFFFF.toInt())
                 }
+                SectionTitle("Barre d'état")
+                StatusBarCard()
+                SectionTitle("Gestes")
+                NCard {
+                    PrefSwitch("Balayer pour changer", "Glisse l'île à gauche ou à droite pour passer de la musique à la navigation (ou autre élément actif)", "swipe_switch", true)
+                    DotDivider()
+                    PrefSwitch("Double appui : capture d'écran", "Double appui sur l'île = capture d'écran (nécessite l'accessibilité)", "dbl_shot", true)
+                }
                 SectionTitle("Style musique et capsule")
                 NCard {
                     PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette (sinon : noir et rouge Nothing)", "dynamic_color", Defaults.DYNAMIC_COLOR)
@@ -654,6 +662,44 @@ fun AppearanceScreen(onBack: () -> Unit) {
             }
             ResetButton("Réinitialiser l'apparence") {
                 resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+            }
+        }
+    }
+}
+
+/** Raccourci : masque dans la barre d'état les icônes qu'Island affiche déjà (autorisation à donner une fois depuis le PC). */
+@Composable
+fun StatusBarCard() {
+    val ctx = LocalContext.current
+    var granted by remember { mutableStateOf(StatusBarIcons.canWrite(ctx)) }
+    var on by remember { mutableStateOf(StatusBarIcons.isHidden(ctx)) }
+    NCard {
+        if (granted) {
+            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                TitleDesc(
+                    "Masquer les icônes de la barre d'état",
+                    "Bluetooth, casque, volume, alarme, avion, NFC, rotation, partage de connexion : Island les montre déjà. L'heure, le réseau, le Wi-Fi et la batterie restent.",
+                    Modifier.weight(1f),
+                )
+                NSwitch(on) { on = it; StatusBarIcons.set(ctx, it); Haptics.pulse(ctx, "app") }
+            }
+        } else {
+            Column(Modifier.padding(vertical = 12.dp)) {
+                Text("Masquer les icônes de la barre d'état", color = NWhite, fontSize = 16.sp)
+                Text(
+                    "Android demande une autorisation, à donner une seule fois depuis ton PC (téléphone branché, débogage USB activé) :",
+                    color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
+                )
+                Text(StatusBarIcons.GRANT_CMD, color = NWhite, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("adb", StatusBarIcons.GRANT_CMD))
+                    }, shape = RoundedCornerShape(50)) { Text("COPIER", color = NWhite) }
+                    OutlinedButton(onClick = {
+                        granted = StatusBarIcons.canWrite(ctx); on = StatusBarIcons.isHidden(ctx)
+                    }, shape = RoundedCornerShape(50)) { Text("C'EST FAIT", color = NWhite) }
+                }
             }
         }
     }

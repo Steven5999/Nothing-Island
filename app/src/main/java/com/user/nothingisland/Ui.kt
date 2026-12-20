@@ -694,7 +694,6 @@ fun UpdateScreen() {
                 }
             }
         }
-        item { WhatsNewSection() }
         item {
             SectionTitle("Dernière version")
             NCard {
@@ -736,5 +735,6 @@ fun UpdateScreen() {
                 }
             }
         }
+        item { WhatsNewSection() }
     }
 }

@@ -564,6 +564,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var squircle = false
     private var edgePx = 0
     private var maxWPct = 100
+    private var minContentW = 0   // largeur sous laquelle pochette / icônes seraient coupées (seul le texte se tronque)
     private var cardWPx = 0
     private var cardHPx = 0
     private var fxLevel = 1
@@ -638,6 +639,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     // Tests (bouton ▶ des onglets APPS / ÉVÉN.) : un seul à la fois, toujours visible, courte durée
     private val testKeys = mutableSetOf<Integration>()
     private var pinned: Integration? = null
+    private var lastTapAt = 0L
+    private var tapToggled = false
+    private var tapPrevExpanded = false
+    private var pendingOpen: Runnable? = null
     private val testTtlMs = 6000L
     private var targetW = 0
     private var targetH = 0
@@ -655,13 +660,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val dot = View(ctx).apply {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
     }
-    private val titleTv = TextView(ctx).apply {
+    private val titleTv = MarqueeTv(ctx).apply {
         typeface = font; setTextColor(Color.WHITE); textSize = 12f; letterSpacing = 0.06f
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(140)
+        maxLines = 1; maxWidth = dp(140)
     }
-    private val subTv = TextView(ctx).apply {
+    private val subTv = MarqueeTv(ctx).apply {
         typeface = font; setTextColor(0xFFB0B0B0.toInt()); textSize = 12f; letterSpacing = 0.06f
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(120)
+        maxLines = 1; maxWidth = dp(120)
     }
     private val bar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
         max = 100
@@ -725,13 +730,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         ellipsize = TextUtils.TruncateAt.END; setTextColor(accent)
     }
     private val mLabel = cardLabelStyle(TextView(ctx))
-    private val mTitle = TextView(ctx).apply {
+    private val mTitle = MarqueeTv(ctx).apply {
         typeface = Typeface.create(font, Typeface.BOLD); setTextColor(Color.WHITE); textSize = 17f; letterSpacing = 0.02f
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        maxLines = 1
     }
-    private val mArtist = TextView(ctx).apply {
+    private val mArtist = MarqueeTv(ctx).apply {
         typeface = font; setTextColor(0xB0FFFFFF.toInt()); textSize = 11f; letterSpacing = 0.04f
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        maxLines = 1
     }
     private val mSlider = NSliderView(ctx)
     private val mDot = View(ctx).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) } }
@@ -765,14 +770,14 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val mediaHead = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val mediaText = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val liquid = LiquidView(ctx).apply { visibility = View.GONE }
-    private val cBig = TextView(ctx).apply {
+    private val cBig = MarqueeTv(ctx).apply {
         typeface = Typeface.create(font, Typeface.BOLD); setTextColor(Color.WHITE); textSize = 34f; letterSpacing = 0.02f
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        maxLines = 1
     }
     private val cLabel = cardLabelStyle(TextView(ctx))
-    private val cSub = TextView(ctx).apply {
+    private val cSub = MarqueeTv(ctx).apply {
         typeface = font; textSize = 10.5f; letterSpacing = 0.06f; setTextColor(0xB0FFFFFF.toInt())
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END
+        maxLines = 1; gravity = Gravity.END
     }
     private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
     private val cBody = TextView(ctx).apply {
@@ -801,6 +806,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 val dy = e2.y - (e1?.y ?: e2.y)
                 if (Math.abs(dy) > dp(18) && Math.abs(vy) > Math.abs(vx)) {
                     if (dy < 0) swipeUp() else swipeDown()
+                    return true
+                }
+                val dx = e2.x - (e1?.x ?: e2.x)
+                if (Math.abs(dx) > dp(24) && Math.abs(vx) > Math.abs(vy)) {
+                    swipeSide(dx < 0)
                     return true
                 }
                 return false
@@ -885,16 +895,36 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         root.visibility = View.INVISIBLE
 
         pill.setOnClickListener {
+            val dblOn = Prefs.bool(ctx, "dbl_shot", true)
+            val dblMs = android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+            val now = SystemClock.uptimeMillis()
+            if (dblOn && now - lastTapAt <= dblMs) {
+                // Double appui : on annule l'effet du premier appui, puis capture d'écran
+                lastTapAt = 0L
+                pendingOpen?.let { r -> h.removeCallbacks(r) }; pendingOpen = null
+                if (tapToggled) { expanded = tapPrevExpanded; h.removeCallbacks(collapse); tapToggled = false; render() }
+                takeScreenshot()
+                return@setOnClickListener
+            }
+            lastTapAt = now
+            tapToggled = false
             val item = topLive()
             if (current != null || item == null || item.integration == suppressedKey) return@setOnClickListener
             Haptics.pulse(ctx, "gesture")
             press()
             if (item.actions.isNotEmpty() || item.card != null) {
+                tapPrevExpanded = expanded; tapToggled = true
                 expanded = !expanded
                 h.removeCallbacks(collapse)
                 if (expanded && item.card?.stayOpen != true) h.postDelayed(collapse, 10000)
                 render()
-            } else item.open?.invoke()
+            } else {
+                val open = item.open
+                if (open != null) {
+                    // On attend la fin du délai de double appui avant d'ouvrir l'application
+                    if (dblOn) { val r = Runnable { open() }; pendingOpen = r; h.postDelayed(r, dblMs) } else open()
+                }
+            }
         }
         pill.setOnLongClickListener { topLive()?.open?.invoke(); true }
     }
@@ -956,6 +986,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cLabel.setTextColor(accent); mLabel.setTextColor(accent)
         cBig.setTextColor(text); cSub.setTextColor(sub); cStats.setTextColor(sub); cBody.setTextColor(sub)
         val artSz = (topH - dp(6)).coerceIn(dp(20), dp(38))
+        // Icônes et égaliseur suivent la hauteur de l'île : jamais trop grands ni trop petits quand on change l'échelle
+        val ic = (topH * 0.6f).toInt().coerceIn(dp(14), dp(28))
+        (capIcon.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = ic; it.height = ic }
+        (stateIcon.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (ic * 0.92f).toInt(); it.height = it.width }
+        (eq.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (ic * 1.25f).toInt(); it.height = (ic * 0.92f).toInt() }
         (artIv.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = artSz; it.height = artSz }
         userBg = Prefs.int(ctx, "c_bg", Color.BLACK)
         setBg(targetBg(), false)
@@ -1027,7 +1062,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         // elle est déjà au plafond (% max) et le curseur ne change plus rien.
         val extra = dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
         val pct = if (maxWPct < 100) sw * maxWPct / 100 + extra else Int.MAX_VALUE
-        return maxOf(minOf(room, pct), gapW + dp(24))
+        return maxOf(minOf(room, pct), gapW + dp(24), minContentW)
     }
 
     /**
@@ -1270,7 +1305,17 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 addUpdateListener { artIv.rotation = it.animatedValue as Float }
                 start()
             }
-        } else { spinAnim?.cancel(); spinAnim = null }
+        } else {
+            spinAnim?.cancel(); spinAnim = null
+            // Plus de rotation (réglage coupé ou pause) : la pochette est remise bien droite
+            val r = ((artIv.rotation % 360f) + 360f) % 360f
+            if (r != 0f) {
+                artIv.animate().cancel()
+                if (reduceAnim()) artIv.rotation = 0f
+                else artIv.animate().setStartDelay(0).rotation(if (r > 180f) 360f else 0f).setDuration(260)
+                    .withEndAction { artIv.rotation = 0f }.start()
+            }
+        }
     }
 
     private fun fmt(ms: Long): String {
@@ -1568,6 +1613,38 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         render()
     }
 
+    /** Balayage gauche/droite : passe à l'intégration active suivante / précédente (musique, navigation…). */
+    private fun swipeSide(toNext: Boolean) {
+        if (current != null || inCard || !Prefs.bool(ctx, "swipe_switch", true)) return
+        val order = Prefs.order(ctx)
+        val items = live.values.filter { Prefs.integrationOn(ctx, it.integration) }.sortedBy { order.indexOf(it.integration) }
+        if (items.size < 2) return
+        val cur = topLive()
+        val i = items.indexOfFirst { it.integration == cur?.integration }.coerceAtLeast(0)
+        val n = items[(i + if (toNext) 1 else items.size - 1) % items.size]
+        Haptics.pulse(ctx, "gesture")
+        pinned = n.integration
+        suppressedKey = null
+        expanded = false
+        h.removeCallbacks(collapse)
+        render()
+    }
+
+    /** Capture d'écran (via le service d'accessibilité) ; l'île se cache le temps de la prise. */
+    private fun takeScreenshot() {
+        val svc = IslandAccessibilityService.instance
+        if (svc == null) {
+            android.widget.Toast.makeText(ctx, "Capture : active l'accessibilité d'Island", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        Haptics.pulse(ctx, "gesture")
+        root.animate().cancel()
+        val a = root.alpha
+        root.alpha = 0f
+        h.postDelayed({ svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) }, 250)
+        h.postDelayed({ root.alpha = a }, 1000)
+    }
+
     /** Swipe vers le bas : ressort la notification si elle est encore active. */
     private fun swipeDown() {
         val key = suppressedKey ?: run { if (root.visibility == View.VISIBLE) nudge(dp(6)); return }
@@ -1807,8 +1884,14 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             actionsRow.measure(unspec, unspec)
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
+        minContentW = if (idleMode || inCard) 0 else {
+            val lf = leftBox.measuredWidth - maxOf(0, if (titleTv.visibility == View.VISIBLE) titleTv.measuredWidth - dp(12) else 0)
+            val rf = rightBox.measuredWidth - maxOf(0, if (subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
+            2 * maxOf(lf, rf, dp(24)) + gapW
+        }
         val maxW = if (inCard) maxCardW() else maxIslandW()
         if (inCard) tw = maxW else tw += dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ))
+        tw = maxOf(tw, minContentW)
         tw = maxOf(minOf(tw, maxW), gapW + dp(if (idleMode) 16 else 24))
         tw = minOf(tw, maxW)
         if (!idleMode && !inCard) fitText(tw)
@@ -2012,4 +2095,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             start()
         }
     }
+}
+
+/** Texte sur une ligne qui défile (marquee) quand il est trop long ; marche aussi dans une fenêtre qui ne prend jamais le focus. */
+class MarqueeTv(c: android.content.Context) : TextView(c) {
+    init {
+        ellipsize = TextUtils.TruncateAt.MARQUEE
+        marqueeRepeatLimit = -1
+        setHorizontallyScrolling(true)
+        isSelected = true
+    }
+    override fun isFocused(): Boolean = true
 }

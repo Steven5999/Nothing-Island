@@ -1,6 +1,10 @@
 package com.user.nothingisland
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,6 +70,10 @@ private val NEWS: List<News> = listOf(
         "L'appel reste dans la capsule, qui vibre quand ça sonne. Touche-la : elle se transforme en carte avec Répondre / Refuser, puis redevient capsule sans jamais disparaître.",
     ) { CallMorphVisual() },
     News(
+        "Gestes sur l'île",
+        "Balaye à gauche ou à droite pour passer de la musique à la navigation. Double appui : capture d'écran. Les textes trop longs défilent au lieu d'être coupés.",
+    ),
+    News(
         "Des icônes à la place du texte",
         "Wi-Fi, Bluetooth, casque, batterie, mode avion… chaque événement s'affiche en icône avec ✓ ou ✕. Plus aucun texte coupé, même avec une petite capsule.",
     ) { EventIconsVisual() },
@@ -91,23 +99,41 @@ private val NEWS: List<News> = listOf(
     ) { ChipsVisual(listOf("40 %", "24 dp", "310×160", "75 %")) },
 )
 
-/** Section « Nouveautés » de l'onglet Mise à jour. */
+/** Section « Nouveautés » de l'onglet Mise à jour : une seule catégorie repliée, qu'on déplie d'une touche. */
 @Composable
 fun WhatsNewSection() {
-    SectionTitle("Nouveautés · v${BuildConfig.VERSION_NAME}")
-    NEWS.forEachIndexed { i, n ->
-        NCard {
-            Column(Modifier.padding(vertical = 14.dp)) {
-                n.visual?.let { v -> v(); Spacer(Modifier.height(14.dp)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(NRed))
-                    Spacer(Modifier.width(8.dp))
-                    Text(n.title, color = NWhite, fontSize = 16.sp)
+    var open by remember { mutableStateOf(false) }
+    SectionTitle("Nouveautés")
+    NCard {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Version ${BuildConfig.VERSION_NAME}", color = NWhite, fontSize = 16.sp)
+                Text("${NEWS.size} nouveautés", color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = NGray)
+        }
+    }
+    AnimatedVisibility(open) {
+        Column {
+            Spacer(Modifier.height(10.dp))
+            NEWS.forEachIndexed { i, n ->
+                NCard {
+                    Column(Modifier.padding(vertical = 14.dp)) {
+                        n.visual?.let { v -> v(); Spacer(Modifier.height(14.dp)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(NRed))
+                            Spacer(Modifier.width(8.dp))
+                            Text(n.title, color = NWhite, fontSize = 16.sp)
+                        }
+                        Text(n.desc, color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    }
                 }
-                Text(n.desc, color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                if (i < NEWS.lastIndex) Spacer(Modifier.height(10.dp))
             }
         }
-        if (i < NEWS.lastIndex) Spacer(Modifier.height(10.dp))
     }
 }
 
