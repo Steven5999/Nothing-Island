@@ -4,7 +4,10 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 
 /**
  * Sert uniquement à obtenir une fenêtre TYPE_ACCESSIBILITY_OVERLAY, qui se dessine AU-DESSUS
@@ -15,7 +18,13 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
-        IslandService.instance?.buildOverlay()
+        if (!Prefs.bool(this, "service_on", false)) return
+        stopService(Intent(this, IslandService::class.java))   // passe de la notification au mode sans notification
+        IslandCore.start(this)
+        if (Prefs.bool(this, "updated_pending", false)) {
+            Prefs.putBool(this, "updated_pending", false)
+            Handler(Looper.getMainLooper()).postDelayed({ IslandBus.emit(Signal.Event(IslandEvent.APP_UPDATED)) }, 2500)
+        }
     }
 
     /** Mémorise seulement le nom du paquet au premier plan (pour la visibilité par application). */
@@ -30,7 +39,9 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
-        IslandService.instance?.buildOverlay()
+        IslandCore.stop()
+        if (Prefs.bool(this, "service_on", false) && Settings.canDrawOverlays(this))
+            runCatching { ContextCompat.startForegroundService(this, Intent(this, IslandService::class.java)) }
         return super.onUnbind(intent)
     }
 }

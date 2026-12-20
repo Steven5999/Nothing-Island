@@ -2,6 +2,17 @@ package com.user.nothingisland
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -195,28 +206,162 @@ fun resetPrefs(ctx: android.content.Context, keys: List<String>) {
     IslandService.overlay?.applyStyle()
 }
 
-/** Aperçu : 0 = caméra seule (réduite), 1 = mini capsule. Reflète forme et échelle en direct. */
+/** Aperçu statique : caméra seule (réduite) ou mini capsule. `reticle` montre le viseur de centrage. */
 @Composable
-fun IslandPreview(mini: Boolean, squircle: Boolean = false, scalePct: Int = 90, offsetX: Int = 0, offsetY: Int = 0) {
+fun IslandPreview(
+    mini: Boolean, squircle: Boolean = false, scalePct: Int = 90, offsetX: Int = 0, offsetY: Int = 0, reticle: Boolean = false,
+) {
     val k = scalePct / 90f
     val h = (30 * k).dp
     val w = (112 * k).dp
     Box(
-        Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(28.dp)).background(NCard),
+        Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF262626)),
         contentAlignment = Alignment.TopCenter,
     ) {
         Box(Modifier.padding(top = 36.dp).offset(x = (offsetX / 2).dp, y = (offsetY / 2).dp), contentAlignment = Alignment.Center) {
-            if (mini) {
+            if (mini || reticle) {
                 Box(Modifier.size(w, h).clip(if (squircle) RoundedCornerShape(11.dp) else RoundedCornerShape(50)).background(Color.Black))
             }
-            Box(Modifier.size(22.dp).clip(CircleShape).background(if (mini) Color(0xFF3A3A3A) else Color.Black))
+            if (reticle) {
+                Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).border(1.5.dp, Color(0xFF8C8C8C), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(17.dp).clip(CircleShape).background(Color(0xFFE53935)).border(1.5.dp, Color.White, CircleShape))
+                }
+            } else {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(if (mini) Color(0xFF3A3A3A) else Color.Black))
+            }
+        }
+    }
+}
+
+/** Aperçu animé : rejoue en boucle l'ouverture de l'île avec le style, le rebond, la durée et les effets choisis. */
+@Composable
+fun AnimPreview(
+    mini: Boolean, squircle: Boolean, style: Int, bounce: Int, ms: Int, fx: Int, reduce: Boolean, press: Boolean, trigger: Int,
+) {
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    val dur = ((if (reduce) ms * 0.6f else ms.toFloat()) * 1.3f).toInt().coerceAtLeast(120)
+
+    LaunchedEffect(trigger, mini, style, bounce, ms, fx, reduce) {
+        open = false
+        delay(350)
+        while (true) {
+            open = true
+            delay(dur + 1700L)
+            open = false
+            delay(dur + 900L)
+        }
+    }
+
+    fun <T> spec(): AnimationSpec<T> = when {
+        reduce || bounce == 0 -> tween(dur, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+        style == 1 -> tween(dur, easing = CubicBezierEasing(0.7f, 0f, 0.3f, 1f))
+        else -> {
+            val sec = (dur / 1000f).coerceIn(0.15f, 1.6f)
+            val w0 = 6.2832f / sec
+            spring(
+                dampingRatio = when (bounce) { 1 -> 0.5f; 2 -> 0.36f; else -> 0.25f },
+                stiffness = (w0 * w0 * 0.6f).coerceIn(60f, 3000f),
+            )
+        }
+    }
+
+    val w by animateDpAsState(if (open) 236.dp else if (mini) 112.dp else 30.dp, spec(), label = "w")
+    val h by animateDpAsState(if (open) 58.dp else 30.dp, spec(), label = "h")
+    val corner by animateDpAsState(if (open) 26.dp else if (squircle && mini) 10.dp else 40.dp, spec(), label = "c")
+
+    val pop = remember { Animatable(1f) }
+    val flash = remember { Animatable(0f) }
+    val dotS = remember { Animatable(1f) }
+    val pressS = remember { Animatable(1f) }
+    LaunchedEffect(open) {
+        if (open && fx > 0 && !reduce) {
+            launch { flash.snapTo(1f); flash.animateTo(0f, tween(800)) }
+            launch { delay(220); dotS.animateTo(if (fx >= 2) 2.4f else 1.8f, tween(160)); dotS.animateTo(1f, tween(280)) }
+            if (fx >= 2) launch { delay(120); pop.animateTo(1.05f, tween(120)); pop.animateTo(1f, spring(dampingRatio = 0.35f)) }
+        }
+    }
+
+    val shape = RoundedCornerShape(maxOf(corner, 0.dp))
+    val p = ((w - 112.dp) / 124.dp).coerceIn(0f, 1f)
+    Box(
+        Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF262626)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            Modifier.padding(top = 24.dp)
+                .graphicsLayer { val sc = pop.value * pressS.value; scaleX = sc; scaleY = sc }
+                .size(maxOf(w, 1.dp), maxOf(h, 1.dp))
+                .clip(shape).background(Color.Black)
+                .then(if (flash.value > 0.02f) Modifier.border(2.dp, NRed.copy(alpha = flash.value), shape) else Modifier)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    scope.launch {
+                        if (press && !reduce) {
+                            pressS.snapTo(1f); pressS.animateTo(0.95f, tween(70)); pressS.animateTo(1f, spring(dampingRatio = 0.3f))
+                        }
+                    }
+                },
+        ) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(18.dp).clip(CircleShape).background(Color(0xFF3A3A3A)))
+            Row(
+                Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 14.dp).graphicsLayer { alpha = p * p },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(6.dp).graphicsLayer { scaleX = dotS.value; scaleY = dotS.value }.clip(CircleShape).background(NRed))
+                Spacer(Modifier.width(6.dp))
+                Text("BATTERIE", fontFamily = dotFont(), color = Color.White, fontSize = 9.sp, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text("FAIBLE", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, maxLines = 1)
+            }
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp)
+                    .width(maxOf(w - 44.dp, 0.dp)).height(3.dp).clip(RoundedCornerShape(2.dp))
+                    .background(NRed).graphicsLayer { alpha = p },
+            )
+        }
+    }
+}
+
+/** Aperçu des limites : écran réduit avec marges (zones rouges), largeur max (pointillés), île et carte bornées. */
+@Composable
+fun LimitsPreview(maxWPct: Int, edge: Int, cardW: Int, cardH: Int) {
+    val sw = LocalConfiguration.current.screenWidthDp.coerceAtLeast(300)
+    val maxW = minOf(sw - 2 * edge, sw * maxWPct / 100).coerceAtLeast(80)
+    val cw = minOf(maxW, cardW)
+    val ch = minOf(cardH, 600)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val frameW = maxWidth * 0.6f
+        val k = frameW.value / sw
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.width(frameW).height(360.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF262626))
+                    .border(1.dp, NLine, RoundedCornerShape(24.dp)),
+            ) {
+                Box(Modifier.align(Alignment.TopStart).fillMaxHeight().width((edge * k).dp).background(NRed.copy(alpha = 0.22f)))
+                Box(Modifier.align(Alignment.TopEnd).fillMaxHeight().width((edge * k).dp).background(NRed.copy(alpha = 0.22f)))
+                Canvas(Modifier.fillMaxSize()) {
+                    val half = (maxW / 2f) * k * density
+                    val fx = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+                    listOf(size.width / 2 - half, size.width / 2 + half).forEach { x ->
+                        drawLine(Color.White.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f, pathEffect = fx)
+                    }
+                }
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = (12 * k).dp).width((maxW * k).dp).height((34 * k).coerceAtLeast(14f).dp)
+                        .clip(RoundedCornerShape(50)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$maxW dp", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, maxLines = 1) }
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = (60 * k).dp).width((cw * k).dp).height((ch * k).dp)
+                        .clip(RoundedCornerShape((28 * k).dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$cw × $ch dp", fontFamily = dotFont(), color = NGray, fontSize = 10.sp, maxLines = 1) }
+            }
         }
     }
 }
 
 // ───────── Écrans ─────────
-
-private const val POS_KEYS_HINT = "Place le cercle de centrage pile sur la caméra : l'île doit l'entourer sans déborder."
 
 @Composable
 fun SizePositionScreen(onBack: () -> Unit) {
@@ -224,13 +369,26 @@ fun SizePositionScreen(onBack: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var x by remember { mutableIntStateOf(Prefs.int(ctx, "adj_x", 0)) }
     var y by remember { mutableIntStateOf(Prefs.int(ctx, "adj_y", 0)) }
+    var mw by remember { mutableIntStateOf(Prefs.int(ctx, "max_w_pct", 100)) }
+    var edge by remember { mutableIntStateOf(Prefs.int(ctx, "edge_margin", 24)) }
+    var cardW by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_w", 372)) }
+    var cardH by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_h", 600)) }
+
+    // Le viseur n'existe que sur cet écran (et seulement quand l'appli est au premier plan)
+    LifecycleResumeEffect(Unit) {
+        whenIslandReady(ctx) { IslandService.overlay?.setGuide(true) }
+        onPauseOrDispose { IslandService.overlay?.setGuide(false) }
+    }
+
     SubScreen("Taille et position", onBack) {
-        item { Spacer(Modifier.height(16.dp)); SectionTitle("Exemple"); IslandPreview(mini = true, offsetX = x, offsetY = y); Hint(POS_KEYS_HINT) }
+        item {
+            Spacer(Modifier.height(16.dp)); SectionTitle("Viseur de centrage")
+            IslandPreview(mini = true, offsetX = x, offsetY = y, reticle = true)
+            Hint("Place le rond rouge pile sous la caméra avec Position X/Y : il doit disparaître derrière le trou, il ne reste qu'un fin liseré. Le viseur s'affiche sur ton écran uniquement ici.")
+        }
         item {
             key(tick) {
                 NCard {
-                    PrefToggle("Cercle de centrage", "Anneau bleu autour de la caméra", "center_guide", true, tick)
-                    DotDivider()
                     PrefSlider("Position X", "adj_x", 0, -80, 80, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.ChevronLeft, plusIcon = Icons.Rounded.ChevronRight) { x = it }
                     PrefSlider("Position Y", "adj_y", 0, -40, 40, " dp", resetLabel = "Centrer", tick = tick,
@@ -244,18 +402,22 @@ fun SizePositionScreen(onBack: () -> Unit) {
             }
             Hint("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si l'île est décalée.")
             SectionTitle("Limites (anti-débordement)")
+            LimitsPreview(mw, edge, cardW, cardH)
+            Hint("Zones rouges : marge d'écran. Pointillés : largeur max. Noir : île (contenu long) et carte, aux tailles limites.")
+            Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
-                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it }
+                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it }
+                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it }
+                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it }
                     Spacer(Modifier.height(8.dp))
                 }
             }
             Hint("L'île et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. La position est aussi bornée pour rester dans l'écran.")
             ResetButton("Tout réinitialiser") {
-                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")); x = 0; y = 0; tick++
+                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h"))
+                x = 0; y = 0; mw = 100; edge = 24; cardW = 372; cardH = 600; tick++
             }
         }
     }
@@ -265,19 +427,26 @@ fun SizePositionScreen(onBack: () -> Unit) {
 fun AnimationsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
-    var mini by remember { mutableStateOf(false) }
+    var trigger by remember { mutableIntStateOf(0) }
+    var mini by remember { mutableStateOf(true) }
     var ms by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "anim_ms", 380)) }
+    var style by remember { mutableIntStateOf(Prefs.int(ctx, "anim_style", 0)) }
+    var bounce by remember { mutableIntStateOf(Prefs.int(ctx, "bounce", 1)) }
+    var fx by remember { mutableIntStateOf(Prefs.int(ctx, "fx_level", 1)) }
+    var reduce by remember { mutableStateOf(Prefs.bool(ctx, "reduce_anim", false)) }
+    var press by remember { mutableStateOf(Prefs.bool(ctx, "press_fx", true)) }
     SubScreen("Animations", onBack, bottom = {
-        FloatingAction("Animer", Icons.Rounded.PlayArrow) { testEvent(ctx, IslandEvent.APP_UPDATED) }
+        FloatingAction("Animer", Icons.Rounded.PlayArrow) { trigger++; testEvent(ctx, IslandEvent.APP_UPDATED) }
     }) {
         item {
             Spacer(Modifier.height(16.dp))
-            IslandPreview(mini = mini, squircle = Prefs.int(ctx, "idle_shape", 0) == 1)
+            AnimPreview(mini, Prefs.int(ctx, "idle_shape", 0) == 1, style, bounce, ms, fx, reduce, press, trigger)
+            Hint("Aperçu en boucle avec tes réglages. Touche la capsule pour tester l'effet au toucher. « Animer » rejoue aussi sur la vraie île.")
             SectionTitle("État de l'aperçu")
             Segmented(listOf("Réduite", "Mini"), if (mini) 1 else 0) { mini = it == 1 }
             key(tick) {
-                PrefSegmented("Style d'animation d'expansion", listOf("Comme un fruit", "Comme un robot"), "anim_style", 0, tick)
-                PrefSegmented("Intensité du rebond", listOf("Aucun", "Normal", "Élevé", "Max"), "bounce", 1, tick)
+                PrefSegmented("Style d'animation d'expansion", listOf("Comme un fruit", "Comme un robot"), "anim_style", 0, tick) { style = it }
+                PrefSegmented("Intensité du rebond", listOf("Aucun", "Normal", "Élevé", "Max"), "bounce", 1, tick) { bounce = it }
                 SectionTitle("Durée de l'animation")
                 NCard {
                     NumberSlider("Durée", ms * 100 / 380, 40, 210, " %", step = 10, onChange = {
@@ -285,16 +454,19 @@ fun AnimationsScreen(onBack: () -> Unit) {
                     }, resetLabel = "Réinitialiser", onReset = { ms = 380; Prefs.putInt(ctx, "anim_ms", 380) })
                     Spacer(Modifier.height(8.dp))
                 }
-                PrefSegmented("Intensité des effets", listOf("Aucun", "Normal", "Intense"), "fx_level", 1, tick)
+                PrefSegmented("Intensité des effets", listOf("Aucun", "Normal", "Intense"), "fx_level", 1, tick) { fx = it }
                 Hint("Normal : éclat du contour et pulsation du point. Intense : en plus, pop élastique de la capsule.")
                 SectionTitle("Autre")
                 NCard {
-                    PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick)
+                    PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick) { press = it }
                     DotDivider()
-                    PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick)
+                    PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) { reduce = it }
                 }
             }
-            ResetButton { resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx")); tick++ }
+            ResetButton {
+                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx"))
+                ms = 380; style = 0; bounce = 1; fx = 1; reduce = false; press = true; tick++
+            }
         }
     }
 }

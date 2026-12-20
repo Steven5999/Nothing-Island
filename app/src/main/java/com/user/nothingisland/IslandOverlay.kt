@@ -251,6 +251,21 @@ class WaveView(ctx: Context) : View(ctx) {
     }
 }
 
+/** Viseur de centrage : disque gris cerclé + rond rouge. Le rouge doit disparaître derrière le trou de la caméra. */
+class ReticleView(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        val cx = width / 2f; val cy = height / 2f
+        val r = minOf(width, height) / 2f - d
+        p.style = Paint.Style.FILL; p.color = 0xFF3A3A3A.toInt(); c.drawCircle(cx, cy, r, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.5f; p.color = 0xFF8C8C8C.toInt(); c.drawCircle(cx, cy, r, p)
+        val ri = r * 0.78f
+        p.style = Paint.Style.FILL; p.color = 0xFFE53935.toInt(); c.drawCircle(cx, cy, ri, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.5f; p.color = Color.WHITE; c.drawCircle(cx, cy, ri, p)
+    }
+}
+
 /** Ressort amorti : léger dépassement puis stabilisation (effet "île" iOS). */
 private class Spring(private val decay: Double = 6.5) : android.view.animation.Interpolator {
     override fun getInterpolation(t: Float): Float =
@@ -421,9 +436,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val pill = FrameLayout(ctx).apply {
         background = bg; clipToOutline = true; outlineProvider = ViewOutlineProvider.BACKGROUND
     }
-    private val ring = View(ctx).apply {
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), 0xFF00E5FF.toInt()) }
-    }
+    private val ring = ReticleView(ctx)
+    @Volatile private var guideOn = false
+
+    /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
+    fun setGuide(on: Boolean) { guideOn = on; h.post { applyStyle() } }
     private lateinit var gd: GestureDetector
     private val root = object : FrameLayout(ctx) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -647,7 +664,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (ring.layoutParams as FrameLayout.LayoutParams).let {
             it.width = camD; it.height = camD; it.topMargin = ((topH - camD) / 2).coerceAtLeast(0)
         }
-        ring.visibility = if (Prefs.bool(ctx, "center_guide", true)) View.VISIBLE else View.GONE
+        ring.visibility = if (guideOn && !inCard) View.VISIBLE else View.GONE
         ring.requestLayout()
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
@@ -747,7 +764,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         var item = if (ev == null) topLive() else null
         if ((ev ?: item?.integration).let { it != null && it == suppressedKey }) { ev = null; item = null }
         val nowIdle = ev == null && item == null
-        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !Prefs.bool(ctx, "center_guide", true)) { hide(); return }
+        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !guideOn) { hide(); return }
 
         val wantCard = !nowIdle && expanded && item != null && (item.integration == Integration.MEDIA || item.card != null)
         if (wantCard && !inCard) enterCard() else if (!wantCard && inCard) { exitCard(); return }
@@ -975,7 +992,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun leaveCardState() {
         inCard = false
         topRow.visibility = View.VISIBLE
-        ring.visibility = if (Prefs.bool(ctx, "center_guide", true)) View.VISIBLE else View.GONE
+        ring.visibility = if (guideOn) View.VISIBLE else View.GONE
         applyOffsets()
         if (attached) runCatching { wm.updateViewLayout(root, params) }
     }

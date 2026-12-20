@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.collect
 class IslandService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var watchers: Watchers? = null
+    private var myOverlay: IslandOverlay? = null
 
     companion object {
         @Volatile var running = false
@@ -43,9 +44,10 @@ class IslandService : Service() {
 
     /** (Re)crée l'île : par-dessus la barre d'état si l'accessibilité est active, sinon overlay classique. */
     fun buildOverlay(resync: Boolean = true) {
-        overlay?.detach()
+        myOverlay?.detach()
         val ov = IslandOverlay(this, IslandAccessibilityService.instance)
         ov.attach()
+        myOverlay = ov
         overlay = ov
         if (resync) IslandNotificationListener.instance?.resync()
     }
@@ -58,11 +60,11 @@ class IslandService : Service() {
     }
 
     override fun onDestroy() {
-        running = false
         instance = null
         watchers?.stop()
-        overlay?.detach()
-        overlay = null
+        myOverlay?.detach()
+        if (overlay === myOverlay) { overlay = null; running = false }
+        myOverlay = null
         scope.cancel()
         super.onDestroy()
     }

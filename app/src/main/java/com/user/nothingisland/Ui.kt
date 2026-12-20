@@ -134,13 +134,12 @@ fun Integration.icon(): ImageVector = when (this) {
 
 // ───────── Tests ─────────
 /** Lance le service si besoin, puis envoie le signal une fois l'île prête. */
-private fun whenIslandReady(ctx: Context, go: () -> Unit) {
+fun whenIslandReady(ctx: Context, go: () -> Unit) {
     if (IslandService.running) { go(); return }
     if (!Settings.canDrawOverlays(ctx) && !a11yEnabled(ctx)) {
         Toast.makeText(ctx, "Autorise d'abord l'accessibilité ou « Affichage par-dessus » (onglet ÎLE)", Toast.LENGTH_LONG).show(); return
     }
-    Prefs.putBool(ctx, "service_on", true)
-    ContextCompat.startForegroundService(ctx, Intent(ctx, IslandService::class.java))
+    IslandControl.start(ctx)
     val h = Handler(Looper.getMainLooper())
     var tries = 0
     lateinit var poll: Runnable
@@ -297,18 +296,17 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                         if (want) {
                             if (!overlayOk && !a11yOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
                             else {
-                                Prefs.putBool(ctx, "service_on", true)
-                                ContextCompat.startForegroundService(ctx, Intent(ctx, IslandService::class.java))
+                                IslandControl.start(ctx)
                                 running = true
                             }
                         } else {
-                            Prefs.putBool(ctx, "service_on", false)
-                            ctx.stopService(Intent(ctx, IslandService::class.java))
+                            IslandControl.stop(ctx)
                             running = false
                         }
                     }
                 }
             }
+            if (!a11yOk) Hint("Sans le service d'accessibilité, Android impose une notification permanente. Active-le (Autorisations) pour la supprimer.")
         }
         item {
             SectionTitle("Autorisations")
