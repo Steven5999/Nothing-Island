@@ -654,11 +654,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val wc = ViewGroup.LayoutParams.WRAP_CONTENT
 
         leftBox.addView(artIv, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) })
-        leftBox.addView(capIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
+        leftBox.addView(capIcon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) })
         leftBox.addView(dot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(8) })
         leftBox.addView(titleTv)
         rightBox.addView(subTv)
-        rightBox.addView(eq, LinearLayout.LayoutParams(dp(20), dp(14)))
+        rightBox.addView(eq, LinearLayout.LayoutParams(dp(30), dp(22)))
         topRow.addView(leftBox, LinearLayout.LayoutParams(0, topH, 1f))
         topRow.addView(gap, LinearLayout.LayoutParams(gapW, topH))
         topRow.addView(rightBox, LinearLayout.LayoutParams(0, topH, 1f))
@@ -732,7 +732,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             if (item.actions.isNotEmpty() || item.card != null) {
                 expanded = !expanded
                 h.removeCallbacks(collapse)
-                if (expanded && item.card?.autoOpen != true) h.postDelayed(collapse, 10000)
+                if (expanded && item.card?.stayOpen != true) h.postDelayed(collapse, 10000)
                 render()
             } else item.open?.invoke()
         }
@@ -795,7 +795,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (playBtn.background as GradientDrawable).setColor(accent)
         cLabel.setTextColor(accent); mLabel.setTextColor(accent)
         cBig.setTextColor(text); cSub.setTextColor(sub); cStats.setTextColor(sub); cBody.setTextColor(sub)
-        val artSz = (topH - dp(8)).coerceIn(dp(16), dp(34))
+        val artSz = (topH - dp(6)).coerceIn(dp(20), dp(38))
         (artIv.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = artSz; it.height = artSz }
         userBg = Prefs.int(ctx, "c_bg", Color.BLACK)
         setBg(targetBg(), false)
@@ -1014,7 +1014,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !guideOn) { hide(); return }
 
         val wantCard = !nowIdle && expanded && item != null && (item.integration == Integration.MEDIA || item.card != null)
-        if (wantCard && !inCard) enterCard() else if (!wantCard && inCard) { exitCard(); return }
+        if (wantCard && exitingCard) cancelExitCard()
+        if (wantCard && !inCard) enterCard() else if (!wantCard && inCard) { if (!exitingCard) exitCard(); return }
 
         val wasIdle = idleMode
         idleMode = nowIdle
@@ -1028,7 +1029,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val closing = nowIdle && !wasIdle && root.visibility == View.VISIBLE
 
         // Le texte se décode une fois la capsule assez ouverte pour qu'on le voie
-        textDelay = if (swap) 60L else if (pendingIn || root.visibility != View.VISIBLE || root.alpha < 0.05f) animMs() * 4 / 10 else 40L
+        textDelay = if (morphFromCard) animMs() * 7 / 10 else if (swap) 60L else if (pendingIn || root.visibility != View.VISIBLE || root.alpha < 0.05f) animMs() * 4 / 10 else 40L
         if (nowIdle) { setBg(userBg, true); if (!closing) clearContent() } else fillContent(ev, item)
         glow.setRunning(nowIdle && Prefs.bool(ctx, "glow", false))
         glow.radius = bg.cornerRadius
@@ -1118,7 +1119,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     private fun scheduleDim() {
         h.removeCallbacks(dimRun)
-        if (Prefs.bool(ctx, "burnin", true)) h.postDelayed(dimRun, 90_000)
+        if (Prefs.bool(ctx, "burnin", false)) h.postDelayed(dimRun, 90_000)
     }
 
     private fun fillContent(ev: Signal.Event?, item: LiveItem?) {
@@ -1134,6 +1135,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val cap = textCap()
         titleTv.maxWidth = cap; subTv.maxWidth = cap
         titleTv.visibility = View.VISIBLE
+        titleTv.textSize = maxOf(8f, 12f * scale)
         artIv.visibility = View.GONE
         capIcon.visibility = View.GONE
         dot.visibility = View.VISIBLE
@@ -1174,7 +1176,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (item.playing) eqCard.start() else eqCard.stop()
             } else {
                 setSub(null)
-                if (art != null) { artIv.visibility = View.VISIBLE; type(titleTv, ""); titleTv.visibility = View.GONE } else type(titleTv, "♪")
+                if (art != null) { artIv.visibility = View.VISIBLE; type(titleTv, ""); titleTv.visibility = View.GONE } else { titleTv.textSize = 22f; type(titleTv, "♪") }
                 eq.visibility = View.VISIBLE
                 if (item.playing) eq.start() else eq.stop()
             }
@@ -1230,7 +1232,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         if (eq.visibility != View.VISIBLE) eq.stop()
         if (!showMedia) eqCard.stop()
-        if (!showCard) { ringWiggle(false); pulseIcon(false); cButtons.visibility = View.GONE }
+        // En Dynamic Island, l'appel entrant fait vibrer la capsule ; la carte, elle, anime aussi son point
+        if (!showCard) { ringWiggle(cd?.ring == true && !expanded); pulseIcon(false); cButtons.visibility = View.GONE }
         bar.visibility = if (showBar) View.VISIBLE else View.GONE
         actionsRow.visibility = if (showActions) View.VISIBLE else View.GONE
         mediaPanel.visibility = if (showMedia) View.VISIBLE else View.GONE
@@ -1255,25 +1258,89 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         return top + dp(6)
     }
 
+    // ── Île ⇄ carte : la capsule se transforme en carte (et inversement), sans jamais disparaître ──
+    private var exitingCard = false
+    private var morphFromCard = false
+    private var yAnim: ValueAnimator? = null
+    private val finishExit = Runnable { finishExitCard() }
+
+    /** Déplace la fenêtre verticalement (l'île est collée en haut, la carte juste sous la barre d'état). */
+    private fun animateWindowY(from: Int, to: Int, ms: Long, ease: android.view.animation.Interpolator) {
+        yAnim?.cancel(); yAnim = null
+        if (from == to || ms <= 0L || !attached) { params.y = to; if (attached) runCatching { wm.updateViewLayout(root, params) }; return }
+        yAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms; interpolator = ease
+            addUpdateListener {
+                params.y = (from + (to - from) * (it.animatedValue as Float)).toInt()
+                runCatching { wm.updateViewLayout(root, params) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled) return
+                    params.y = to; runCatching { wm.updateViewLayout(root, params) }
+                }
+            })
+            start()
+        }
+    }
+
     private fun enterCard() {
+        cancelExitCard()
+        val visible = root.visibility == View.VISIBLE && root.alpha > 0.05f && !idleMode
+        val fromY = params.y
         inCard = true
         topRow.visibility = View.GONE
         ring.visibility = View.GONE
         glow.setRunning(false)
         animator?.cancel()
         cancelRootAnim()
-        root.alpha = 0f
-        params.y = cardTop()
-        if (attached) runCatching { wm.updateViewLayout(root, params) }
+        ringWiggle(false)
+        if (visible && !reduceAnim()) {
+            // L'île est déjà là : elle s'ouvre en carte et descend sous la barre d'état
+            animateWindowY(fromY, cardTop(), animMs() * 13 / 10, Motion.EMPH)
+        } else {
+            root.alpha = 0f
+            yAnim?.cancel(); params.y = cardTop()
+            if (attached) runCatching { wm.updateViewLayout(root, params) }
+        }
         lastKey = null
     }
 
+    /** Phase 1 : le contenu de la carte s'efface. Phase 2 (finishExitCard) : la carte se resserre en capsule. */
     private fun exitCard() {
-        inCard = false
-        val d = animMs()
+        exitingCard = true
         cancelRootAnim()
-        animateTo(smallW(), smallH(), Mode.OUT_HIDE) { leaveCard() }
-        root.animate().alpha(0f).setStartDelay(d * 3 / 10).setDuration(d * 4 / 10).withEndAction { root.animate().setStartDelay(0) }.start()
+        animator?.cancel()
+        val fade = if (reduceAnim()) 0L else fxDur(150)
+        if (fade > 0L) content.animate().setStartDelay(0).alpha(0f).setDuration(fade).setInterpolator(Motion.STD).start()
+        else content.alpha = 0f
+        h.removeCallbacks(finishExit)
+        h.postDelayed(finishExit, fade)
+    }
+
+    private fun cancelExitCard() {
+        if (!exitingCard) return
+        exitingCard = false
+        h.removeCallbacks(finishExit)
+        content.animate().cancel(); content.animate().setStartDelay(0)
+        content.alpha = 1f
+    }
+
+    private fun finishExitCard() {
+        if (!exitingCard) return
+        exitingCard = false
+        val fromY = params.y
+        content.animate().cancel(); content.animate().setStartDelay(0)
+        leaveCardState()                 // contenu de capsule remis, fenêtre replacée en haut
+        val toY = params.y
+        params.y = fromY
+        if (attached) runCatching { wm.updateViewLayout(root, params) }
+        morphFromCard = true
+        animateWindowY(fromY, toY, animMs() * 13 / 10, Motion.EXIT)
+        render()                         // la capsule se resserre depuis la taille de la carte
+        morphFromCard = false
     }
 
     private fun leaveCardState() {
@@ -1672,16 +1739,23 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val fw = lp.width
         val fh = lp.height
         val d = animMs()
-        val dur = when (mode) { Mode.IN -> d * 14 / 10; Mode.MORPH -> d * 13 / 10; Mode.OUT_IDLE -> d * 8 / 10; Mode.OUT_HIDE -> d * 7 / 10 }
+        val dur = when (mode) { Mode.IN -> d * 14 / 10; Mode.MORPH -> if (morphFromCard) d * 12 / 10 else d * 13 / 10; Mode.OUT_IDLE -> d * 8 / 10; Mode.OUT_HIDE -> d * 7 / 10 }
         val startAlpha = content.alpha
         targetW = tw; targetH = th
         animator?.cancel()
+        // Carte → capsule : le contenu de la capsule n'apparaît qu'une fois la carte bien resserrée
+        val fromCard = morphFromCard && mode != Mode.IN
+        val shrinking = mode == Mode.MORPH && tw <= fw && th <= fh
         when (mode) {
             Mode.IN -> { content.alpha = 0f; leftBox.translationX = dp(14).toFloat(); rightBox.translationX = -dp(14).toFloat() }
-            Mode.MORPH -> resetContentFx()
+            Mode.MORPH -> if (fromCard) {
+                content.animate().cancel()
+                content.alpha = 0f; leftBox.translationX = dp(14).toFloat(); rightBox.translationX = -dp(14).toFloat()
+            } else resetContentFx()
             else -> {}
         }
-        val grow = mode == Mode.IN || mode == Mode.MORPH
+        val grow = (mode == Mode.IN || mode == Mode.MORPH) && !shrinking
+        // En se resserrant, jamais de ressort : il ferait passer la capsule sous sa taille cible
         val ease: android.view.animation.Interpolator = if (grow) expandInterp() else Motion.EXIT
         val heightLeads = th < fh                      // on rétrécit : la hauteur part en premier
         val lagW = if (heightLeads) 0.08f else 0f
@@ -1698,7 +1772,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Pendant la fermeture d'une carte (OUT_HIDE), on garde la largeur de carte pour éviter un saut
                 val capW = when {
                     inCard -> maxCardW()
-                    mode == Mode.OUT_HIDE -> maxOf(maxIslandW(), maxCardW())
+                    mode == Mode.OUT_HIDE || fromCard -> maxOf(maxIslandW(), maxCardW())
                     else -> maxIslandW()
                 }
                 lp.width = (fw + (tw - fw) * tW).toInt().coerceIn(1, maxOf(capW, 1))
@@ -1716,7 +1790,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                         content.alpha = startAlpha * (1f - p)
                         leftBox.translationX = dp(10) * p; rightBox.translationX = -dp(10) * p
                     }
-                    Mode.MORPH -> {}
+                    Mode.MORPH -> if (fromCard) {
+                        val p = Motion.EMPH.getInterpolation(((raw - 0.45f) / 0.45f).coerceIn(0f, 1f))
+                        content.alpha = p
+                        leftBox.translationX = dp(14) * (1f - p); rightBox.translationX = -dp(14) * (1f - p)
+                    }
                 }
                 pill.layoutParams = lp
                 pill.invalidateOutline()
@@ -1726,7 +1804,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 override fun onAnimationCancel(animation: Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: Animator) {
                     if (cancelled) return
-                    if (mode == Mode.IN || mode == Mode.OUT_IDLE) resetContentFx()
+                    if (mode == Mode.IN || mode == Mode.OUT_IDLE || fromCard) resetContentFx()
                     onEnd?.invoke()
                 }
             })

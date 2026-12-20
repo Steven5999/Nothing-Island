@@ -233,57 +233,97 @@ fun IslandPreview(
     }
 }
 
-/** Aperçu animé : rejoue en boucle l'ouverture de l'île avec le style, le rebond, la durée et les effets choisis. */
+/**
+ * Aperçu animé : rejoue en boucle l'apparition et la sortie de l'île avec EXACTEMENT les mêmes courbes, durées,
+ * décalages (largeur d'abord à l'ouverture, hauteur d'abord à la fermeture) et effets que le vrai Island.
+ */
 @Composable
 fun AnimPreview(
     mini: Boolean, squircle: Boolean, style: Int, bounce: Int, ms: Int, fx: Int, reduce: Boolean, press: Boolean, trigger: Int,
 ) {
     val scope = rememberCoroutineScope()
+    val d = if (reduce) ms * 0.6f else ms.toFloat()
+    val durIn = (d * 1.4f).toInt().coerceAtLeast(120)     // = Mode.IN du vrai Island
+    val durOut = (d * 0.8f).toInt().coerceAtLeast(100)    // = Mode.OUT_IDLE
+    val raw = remember { Animatable(0f) }
+    var opening by remember { mutableStateOf(true) }
+    var shownOnce by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
-    val dur = ((if (reduce) ms * 0.6f else ms.toFloat()) * 1.3f).toInt().coerceAtLeast(120)
 
     LaunchedEffect(trigger, mini, style, bounce, ms, fx, reduce) {
-        open = false
+        open = false; shownOnce = false; opening = false; raw.snapTo(1f)
         delay(350)
         while (true) {
-            open = true
-            delay(dur + 1700L)
-            open = false
-            delay(dur + 900L)
+            opening = true; open = true; shownOnce = true
+            raw.snapTo(0f); raw.animateTo(1f, tween(durIn, easing = LinearEasing))
+            delay(1700)
+            opening = false; open = false
+            raw.snapTo(0f); raw.animateTo(1f, tween(durOut, easing = LinearEasing))
+            delay(900)
         }
     }
 
-    fun <T> spec(): AnimationSpec<T> = when {
-        reduce || bounce == 0 -> tween(dur, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
-        style == 1 -> tween(dur, easing = CubicBezierEasing(0.7f, 0f, 0.3f, 1f))
-        else -> {
-            val sec = (dur / 1000f).coerceIn(0.15f, 1.6f)
-            val w0 = 6.2832f / sec
-            spring(
-                dampingRatio = when (bounce) { 1 -> 0.5f; 2 -> 0.36f; else -> 0.25f },
-                stiffness = (w0 * w0 * 0.6f).coerceIn(60f, 3000f),
-            )
-        }
+    val emph = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
+    val exitE = remember { CubicBezierEasing(0.4f, 0f, 0.2f, 1f) }
+    val robot = remember { CubicBezierEasing(0.7f, 0f, 0.3f, 1f) }
+    // Même courbe d'expansion que IslandOverlay.expandInterp()
+    val springDecay = when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 }
+    val springEase: (Float) -> Float = { t ->
+        if (t >= 1f) 1f else (1.0 - Math.exp(-springDecay * t) * Math.cos(2.0 * Math.PI * 1.25 * t)).toFloat()
     }
+    val easeIn: (Float) -> Float = when {
+        reduce || bounce == 0 -> { t -> emph.transform(t) }
+        style == 1 -> { t -> robot.transform(t) }
+        else -> springEase
+    }
+    fun prog(r: Float, lag: Float, ease: (Float) -> Float) = ease(((r - lag) / (1f - lag)).coerceIn(0f, 1f))
 
-    val w by animateDpAsState(if (open) 236.dp else if (mini) 112.dp else 30.dp, spec(), label = "w")
-    val h by animateDpAsState(if (open) 58.dp else 30.dp, spec(), label = "h")
-    val corner by animateDpAsState(if (open) 26.dp else if (squircle && mini) 10.dp else 40.dp, spec(), label = "c")
+    val idleW = if (mini) 112f else 30f
+    val idleH = 30f
+    val openW = 236f
+    val openH = 58f
+    val r = raw.value
+    // Ouverture : la largeur part en premier, la hauteur suit. Fermeture : l'inverse, sans ressort.
+    val (w, h) = when {
+        !shownOnce -> idleW to idleH
+        opening -> (idleW + (openW - idleW) * prog(r, 0f, easeIn)) to (idleH + (openH - idleH) * prog(r, 0.08f, easeIn))
+        else -> (openW + (idleW - openW) * prog(r, 0.08f, { exitE.transform(it) })) to
+            (openH + (idleH - openH) * prog(r, 0f, { exitE.transform(it) }))
+    }
+    val closedIdle = !opening || !shownOnce
+    val cornerDp = if (squircle && mini && closedIdle) h * 0.34f else minOf(h / 2f, 34f)
+
+    // Le contenu entre depuis la caméra (ouverture) et s'efface en premier (fermeture)
+    val (contentAlpha, shift) = when {
+        !shownOnce -> 0f to 14f
+        opening -> { val p = emph.transform(((r - 0.2f) / 0.5f).coerceIn(0f, 1f)); p to 14f * (1f - p) }
+        else -> { val p = (r / 0.4f).coerceIn(0f, 1f); (1f - p) to 10f * p }
+    }
+    val inShown = shownOnce && (opening || r < 1f)
 
     val pop = remember { Animatable(1f) }
     val flash = remember { Animatable(0f) }
     val dotS = remember { Animatable(1f) }
     val pressS = remember { Animatable(1f) }
+    val overshoot = remember { { k: Float -> Easing { t -> val u = t - 1f; u * u * ((k + 1f) * u + k) + 1f } } }
+    val decel = remember { Easing { t -> 1f - (1f - t) * (1f - t) } }
     LaunchedEffect(open) {
         if (open && fx > 0 && !reduce) {
-            launch { flash.snapTo(1f); flash.animateTo(0f, tween(800)) }
-            launch { delay(220); dotS.animateTo(if (fx >= 2) 2.4f else 1.8f, tween(160)); dotS.animateTo(1f, tween(280)) }
-            if (fx >= 2) launch { delay(120); pop.animateTo(1.05f, tween(120)); pop.animateTo(1f, spring(dampingRatio = 0.35f)) }
-        }
+            val strong = fx >= 2
+            launch { delay(120); flash.snapTo(1f); flash.animateTo(0f, tween(800, easing = decel)) }
+            launch {
+                dotS.snapTo(0f); delay((d * 200 / 380f).toLong())
+                dotS.animateTo(1f, tween((d * 440 / 380f).toInt().coerceAtLeast(80), easing = overshoot(if (strong) 5f else 3.2f)))
+            }
+            if (strong) launch {
+                delay(120); pop.animateTo(1.05f, tween(120, easing = decel))
+                pop.animateTo(1f, tween(320, easing = overshoot(2.2f)))
+            }
+        } else { dotS.snapTo(1f) }
     }
 
-    val shape = RoundedCornerShape(maxOf(corner, 0.dp))
-    val p = ((w - 112.dp) / 124.dp).coerceIn(0f, 1f)
+    val shape = RoundedCornerShape(maxOf(cornerDp, 0f).dp)
+    val flashW = if (fx >= 2) 3.dp else 2.dp
     Box(
         Modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF262626)),
         contentAlignment = Alignment.TopCenter,
@@ -291,36 +331,38 @@ fun AnimPreview(
         Box(
             Modifier.padding(top = 24.dp)
                 .graphicsLayer { val sc = pop.value * pressS.value; scaleX = sc; scaleY = sc }
-                .size(maxOf(w, 1.dp), maxOf(h, 1.dp))
+                .size(maxOf(w, 1f).dp, maxOf(h, 1f).dp)
                 .clip(shape).background(Color.Black)
-                .then(if (flash.value > 0.02f) Modifier.border(2.dp, NRed.copy(alpha = flash.value), shape) else Modifier)
+                .then(if (flash.value > 0.02f) Modifier.border(flashW, NRed.copy(alpha = flash.value), shape) else Modifier)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                     scope.launch {
                         if (press && !reduce) {
-                            pressS.snapTo(1f); pressS.animateTo(0.95f, tween(70)); pressS.animateTo(1f, spring(dampingRatio = 0.3f))
+                            pressS.snapTo(1f); pressS.animateTo(0.95f, tween(70))
+                            pressS.animateTo(1f, tween(260, easing = overshoot(3f)))
                         }
                     }
                 },
         ) {
             Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).size(18.dp).clip(CircleShape).background(Color(0xFF3A3A3A)))
             Row(
-                Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 14.dp).graphicsLayer { alpha = p * p },
+                Modifier.fillMaxWidth().height(30.dp).padding(horizontal = 14.dp).graphicsLayer { alpha = contentAlpha },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(6.dp).graphicsLayer { scaleX = dotS.value; scaleY = dotS.value }.clip(CircleShape).background(NRed))
-                Spacer(Modifier.width(6.dp))
-                // Le texte se décode à chaque ouverture, comme sur le vrai Island
-                key(open) {
-                    ScrambleText("BATTERIE", fontFamily = dotFont(), color = Color.White, fontSize = 9.sp, durationMs = 420, delayMs = (dur * 0.4f).toInt())
-                    Spacer(Modifier.weight(1f))
-                    ScrambleText("FAIBLE", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, durationMs = 420, delayMs = (dur * 0.4f).toInt() + 60)
+                Row(Modifier.graphicsLayer { translationX = shift * density }, verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).graphicsLayer { scaleX = dotS.value; scaleY = dotS.value }.clip(CircleShape).background(NRed))
+                    Spacer(Modifier.width(6.dp))
+                    // Le texte se décode à chaque ouverture, comme sur le vrai Island
+                    key(open) {
+                        if (inShown) ScrambleText("BATTERIE", fontFamily = dotFont(), color = Color.White, fontSize = 9.sp, durationMs = (d * 460 / 380f).toInt(), delayMs = (d * 0.4f).toInt())
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.graphicsLayer { translationX = -shift * density }) {
+                    key(open) {
+                        if (inShown) ScrambleText("FAIBLE", fontFamily = dotFont(), color = NGray, fontSize = 9.sp, durationMs = (d * 460 / 380f).toInt(), delayMs = (d * 0.4f).toInt() + 60)
+                    }
                 }
             }
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp)
-                    .width(maxOf(w - 44.dp, 0.dp)).height(3.dp).clip(RoundedCornerShape(2.dp))
-                    .background(NRed).graphicsLayer { alpha = p },
-            )
         }
     }
 }
@@ -605,7 +647,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
                     ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
                     DotDivider()
-                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", true)
+                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
                     DotDivider()
                     StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
                 }

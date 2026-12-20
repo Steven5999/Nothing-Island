@@ -236,7 +236,7 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         IslandBus.emit(Signal.Live(LiveItem(
             i, "Maman", "APPEL ENTRANT", ttlMs = 8000, actions = buttons,
             card = CardData("Maman", "APPEL ENTRANT", "TÉLÉPHONE", GlyphView.DOT, compact = "Maman",
-                buttons = buttons, autoOpen = true, ring = true),
+                buttons = buttons, stayOpen = true, ring = true),
         ), force = true))
         return@whenIslandReady
     }

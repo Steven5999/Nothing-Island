@@ -136,10 +136,10 @@ class IslandNotificationListener : NotificationListenerService() {
         val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
         val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
         val card = when (i) {
-            // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle s'ouvre toute seule et sonne.
+            // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle reste en Dynamic Island (qui sonne) et s'ouvre au clic.
             Integration.CALLS ->
                 CardData(title.take(40), sub, app, GlyphView.DOT, compact = title.take(12),
-                    buttons = acts, autoOpen = true, ring = incoming)
+                    buttons = acts, stayOpen = true, ring = incoming)
             Integration.MESSAGES ->
                 CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
             Integration.REMINDERS ->

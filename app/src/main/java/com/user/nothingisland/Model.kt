@@ -67,8 +67,10 @@ class CardData(
     val body: String? = null,
     /** Boutons d'action en bas de la carte (appel : Refuser / Répondre). Le dernier est mis en avant en rouge. */
     val buttons: List<LiveAction> = emptyList(),
-    /** La carte s'ouvre toute seule (appel entrant) et ne se replie pas au bout de 10 s. */
+    /** La carte s'ouvre toute seule dès l'arrivée du signal. */
     val autoOpen: Boolean = false,
+    /** Une fois ouverte (par un clic), la carte ne se replie pas au bout de 10 s (appel). */
+    val stayOpen: Boolean = false,
     /** Anime la carte comme un téléphone qui sonne. */
     val ring: Boolean = false,
     /** Texte après le pourcentage du curseur (ex. « INTENSITÉ »), mis à jour en direct quand on glisse. */
@@ -114,12 +116,12 @@ object IslandBus {
 /** Réglages de base (captures de référence) : position, taille et limites d'Island. */
 object Defaults {
     const val ADJ_X = 0
-    const val ADJ_Y = 12
-    const val LEN_ADJ = 75
+    const val ADJ_Y = 13
+    const val LEN_ADJ = 20
     const val H_ADJ = 16
-    const val SIZE_PCT = 90
+    const val SIZE_PCT = 75
     const val GAP_ADJ = 4
-    const val MAX_W_PCT = 45
+    const val MAX_W_PCT = 40
     const val EDGE_MARGIN = 24
     const val MAX_CARD_W = 310
     const val MAX_CARD_H = 160
