@@ -27,6 +27,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.TextUnit
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -161,7 +168,7 @@ fun TitleDesc(title: String, desc: String, modifier: Modifier = Modifier) = Colu
 }
 
 @Composable
-fun Screen(title: String, content: LazyListScope.() -> Unit) = LazyColumn(
+fun Screen(title: String, titleSize: TextUnit = 34.sp, content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp),
     contentPadding = PaddingValues(bottom = 24.dp),
 ) {
@@ -169,7 +176,7 @@ fun Screen(title: String, content: LazyListScope.() -> Unit) = LazyColumn(
         Row(Modifier.padding(top = 24.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PulseDot(6.dp)
             Spacer(Modifier.width(6.dp))
-            ScrambleText(title, fontFamily = dotFont(), fontSize = 34.sp, color = NWhite, durationMs = 620)
+            ScrambleText(title, fontFamily = dotFont(), fontSize = titleSize, color = NWhite, durationMs = 620)
         }
     }
     content()
@@ -299,7 +306,7 @@ fun App() {
 fun BottomBar(sel: Int, onSel: (Int) -> Unit) {
     val ctx = LocalContext.current
     // Barre du bas : icônes uniquement (le nom complet sert de description d'accessibilité)
-    val items = listOf("Island" to Icons.Rounded.Circle, "Applications" to Icons.Rounded.Apps, "Événements" to Icons.Rounded.Bolt, "Mise à jour" to Icons.Rounded.SystemUpdate)
+    val items = listOf("Accueil" to Icons.Rounded.Home, "Applications" to Icons.Rounded.Apps, "Événements" to Icons.Rounded.Bolt, "Mise à jour" to Icons.Rounded.SystemUpdate)
     val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxWidth().background(NBlack).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(66.dp).clip(shape).background(NCard).border(1.dp, NLine, shape).padding(5.dp)) {
@@ -415,6 +422,37 @@ fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, o
     }
 }
 
+/** Applications dont les notifications s'affichent dans Island (logo réel si l'appli est installée, grisé sinon). */
+@Composable
+fun CompatAppsSection() {
+    val ctx = LocalContext.current
+    val tiles = remember {
+        val pm = ctx.packageManager
+        CompatApps.all.map { a ->
+            val icon = runCatching { pm.getApplicationIcon(a.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            Triple(a, icon, icon != null)
+        }
+    }
+    SectionTitle("Applications compatibles")
+    NCard {
+        Text("Les messages de ces applications apparaissent dans Island.", color = NGray, fontSize = 13.sp,
+            modifier = Modifier.padding(top = 14.dp, bottom = 12.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            tiles.forEach { (app, icon, installed) ->
+                Column(Modifier.width(64.dp).graphicsLayer { alpha = if (installed) 1f else 0.4f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+                        if (icon != null) Image(icon, app.name, Modifier.size(40.dp))
+                        else Icon(Icons.Rounded.Message, app.name, tint = NGray, modifier = Modifier.size(26.dp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(app.name, fontFamily = dotFont(), color = NWhite, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun HomeScreen(onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
@@ -450,12 +488,10 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         else -> null
     }
 
-    Screen("ISLAND") {
+    Screen("Nothing Island", titleSize = 30.sp) {
         item {
             Spacer(Modifier.height(20.dp))
             HeroCard(running) { toggle() }
-            Spacer(Modifier.height(12.dp))
-            IslandPreview(mini = true)
         }
         item {
             Spacer(Modifier.height(12.dp))
@@ -466,6 +502,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
             }
             if (!a11yOk) Hint("Sans le service d'accessibilité, Android impose une notification permanente. Active-le pour la supprimer.")
         }
+        item { CompatAppsSection() }
         if (done < steps.size) item {
             Spacer(Modifier.height(16.dp))
             NCard {

@@ -35,7 +35,7 @@ enum class IslandEvent(val title: String, val desc: String, val label: String, v
 
 enum class Integration(val title: String, val desc: String) {
     CALLS("Appels", "Appel entrant et appel en cours, avec Répondre / Refuser"),
-    MESSAGES("Messages", "SMS, WhatsApp, Telegram, Signal et autres messageries"),
+    MESSAGES("Messages", "SMS, WhatsApp, Messenger, Snapchat, Instagram, Telegram, Signal…"),
     MEDIA("Lecteur multimédia", "Musique, podcasts et livres audio"),
     GRAVL("Sport", "Séances et minuteurs de repos (Gravl, Strava, Garmin…)"),
     NAVIGATION("Navigation", "Guidage Google Maps et Waze"),
@@ -47,6 +47,25 @@ enum class Integration(val title: String, val desc: String) {
     PROGRESS("Progression", "Progression en direct"),
     REMINDERS("Rappels", "Agenda et rappels (Google Agenda, tâches)"),
     DELIVERY("Trajets et livraisons", "Uber, Bolt, Deliveroo, Uber Eats…"),
+}
+
+/** Application de messagerie compatible (affichée sur l'accueil, et reconnue par son nom de paquet). */
+class CompatApp(val name: String, val pkg: String)
+
+object CompatApps {
+    val all = listOf(
+        CompatApp("Messenger", "com.facebook.orca"),
+        CompatApp("Snapchat", "com.snapchat.android"),
+        CompatApp("Instagram", "com.instagram.android"),
+        CompatApp("WhatsApp", "com.whatsapp"),
+        CompatApp("Telegram", "org.telegram.messenger"),
+        CompatApp("Signal", "org.thoughtcrime.securesms"),
+        CompatApp("Discord", "com.discord"),
+        CompatApp("TikTok", "com.zhiliaoapp.musically"),
+        CompatApp("Messages", "com.google.android.apps.messaging"),
+        CompatApp("X", "com.twitter.android"),
+    )
+    val pkgs: Set<String> = all.map { it.pkg }.toSet() + setOf("com.whatsapp.w4b", "com.ss.android.ugc.trill", "com.facebook.mlite", "com.instagram.barcelona")
 }
 
 class LiveAction(val label: String, val run: () -> Unit)

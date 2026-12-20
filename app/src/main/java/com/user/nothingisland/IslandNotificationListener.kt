@@ -113,7 +113,7 @@ class IslandNotificationListener : NotificationListenerService() {
             ongoing && deliveryPkgs.any { it in pkg } -> Integration.DELIVERY
             n.category == Notification.CATEGORY_PROGRESS ||
                 (ongoing && n.extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0) -> Integration.PROGRESS
-            n.category == Notification.CATEGORY_MESSAGE && !ongoing && !summary -> Integration.MESSAGES
+            (n.category == Notification.CATEGORY_MESSAGE || sbn.packageName in CompatApps.pkgs) && !ongoing && !summary -> Integration.MESSAGES
             !ongoing && (n.category == Notification.CATEGORY_REMINDER || n.category == Notification.CATEGORY_EVENT ||
                 pkg == "com.google.android.calendar") -> Integration.REMINDERS
             else -> null
