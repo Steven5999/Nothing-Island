@@ -645,6 +645,31 @@ fun IntegrationsScreen() {
                 }
             }
         }
+        item {
+            SectionTitle("Applications de messagerie")
+            Text("Choisis quelles applications de messagerie peuvent afficher leurs messages dans Island.", color = NGray, fontSize = 13.sp,
+                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp))
+            val pm = ctx.packageManager
+            val apps = remember {
+                CompatApps.all.map { a -> a to runCatching { pm.getApplicationIcon(a.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+            }
+            NCard {
+                apps.forEachIndexed { idx, (app, icon) ->
+                    var on by remember(app.pkg) { mutableStateOf(Prefs.compatOn(ctx, app.pkg)) }
+                    val dimA by animateFloatAsState(if (on && icon != null) 1f else 0.4f, tween(250), label = "dim")
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).graphicsLayer { alpha = dimA }.clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+                            if (icon != null) Image(icon, app.name, Modifier.size(34.dp))
+                            else Icon(Icons.Rounded.Message, app.name, tint = NGray, modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        TitleDesc(app.name, if (icon != null) "Installée" else "Non installée", Modifier.weight(1f).graphicsLayer { alpha = dimA })
+                        NSwitch(on) { on = it; Prefs.putCompatOn(ctx, app.pkg, it) }
+                    }
+                    if (idx < apps.lastIndex) DotDivider()
+                }
+            }
+        }
     }
 }
 

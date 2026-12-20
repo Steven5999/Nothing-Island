@@ -65,7 +65,13 @@ object CompatApps {
         CompatApp("Messages", "com.google.android.apps.messaging"),
         CompatApp("X", "com.twitter.android"),
     )
-    val pkgs: Set<String> = all.map { it.pkg }.toSet() + setOf("com.whatsapp.w4b", "com.ss.android.ugc.trill", "com.facebook.mlite", "com.instagram.barcelona")
+    /** Variantes d'une même appli (ex. WhatsApp Business) rattachées à l'appli principale, pour partager le même réglage. */
+    private val aliases = mapOf(
+        "com.whatsapp.w4b" to "com.whatsapp", "com.ss.android.ugc.trill" to "com.zhiliaoapp.musically",
+        "com.facebook.mlite" to "com.facebook.orca", "com.instagram.barcelona" to "com.instagram.android",
+    )
+    val pkgs: Set<String> = all.map { it.pkg }.toSet() + aliases.keys
+    fun main(pkg: String): String = aliases[pkg] ?: pkg
 }
 
 class LiveAction(val label: String, val run: () -> Unit)
@@ -164,6 +170,8 @@ object Prefs {
     fun putInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
     fun eventOn(c: Context, e: IslandEvent) = bool(c, "ev_${e.name}")
     fun putEventOn(c: Context, e: IslandEvent, v: Boolean) = putBool(c, "ev_${e.name}", v)
+    fun compatOn(c: Context, pkg: String) = bool(c, "compat_${CompatApps.main(pkg)}")
+    fun putCompatOn(c: Context, pkg: String, v: Boolean) = putBool(c, "compat_${CompatApps.main(pkg)}", v)
     fun integrationOn(c: Context, i: Integration) = bool(c, "in_${i.name}")
     fun putIntegrationOn(c: Context, i: Integration, v: Boolean) = putBool(c, "in_${i.name}", v)
     fun reset(c: Context, keys: List<String>) = sp(c).edit().apply { keys.forEach { remove(it) } }.apply()

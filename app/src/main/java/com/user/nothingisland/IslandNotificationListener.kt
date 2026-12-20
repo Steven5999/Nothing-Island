@@ -105,6 +105,8 @@ class IslandNotificationListener : NotificationListenerService() {
         val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
         return when {
             n.category == Notification.CATEGORY_CALL -> Integration.CALLS
+            // Appli de messagerie désactivée dans l'onglet Applications : ses messages n'apparaissent pas dans Island
+            !ongoing && pkg in CompatApps.pkgs && !Prefs.compatOn(this, pkg) -> null
             "gravl" in pkg || (ongoing && sportPkgs.any { it in pkg }) -> Integration.GRAVL
             ongoing && pkg in navPkgs -> Integration.NAVIGATION
             ("deskclock" in pkg || pkg.endsWith(".clock")) && ongoing -> Integration.CLOCK
