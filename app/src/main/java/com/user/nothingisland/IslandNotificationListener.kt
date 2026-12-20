@@ -90,18 +90,27 @@ class IslandNotificationListener : NotificationListenerService() {
         )))
     }
 
+    private val sportPkgs = listOf("strava", "runkeeper", "nike", "garmin", "fitbit", "apps.fitness", "shealth", "runtastic", "adidas.running", "komoot")
+    private val deliveryPkgs = listOf("ubercab", "mtakso", "taxify", "deliveroo", "doordash", "lyft", "justeat", "heetch", "grofers", "glovo")
+
     private fun integrationFor(sbn: StatusBarNotification): Integration? {
         val pkg = sbn.packageName.lowercase()
         val n = sbn.notification
         val ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0
+        val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
         return when {
-            "gravl" in pkg -> Integration.GRAVL
+            n.category == Notification.CATEGORY_CALL -> Integration.CALLS
+            "gravl" in pkg || (ongoing && sportPkgs.any { it in pkg }) -> Integration.GRAVL
             pkg == "com.google.android.apps.maps" && ongoing -> Integration.NAVIGATION
             ("deskclock" in pkg || pkg.endsWith(".clock")) && ongoing -> Integration.CLOCK
             "recorder" in pkg && ongoing -> Integration.VOICE
             pkg == "com.google.android.googlequicksearchbox" && ongoing -> Integration.SPORTS
+            ongoing && deliveryPkgs.any { it in pkg } -> Integration.DELIVERY
             n.category == Notification.CATEGORY_PROGRESS ||
                 (ongoing && n.extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0) -> Integration.PROGRESS
+            n.category == Notification.CATEGORY_MESSAGE && !ongoing && !summary -> Integration.MESSAGES
+            !ongoing && (n.category == Notification.CATEGORY_REMINDER || n.category == Notification.CATEGORY_EVENT ||
+                pkg == "com.google.android.calendar") -> Integration.REMINDERS
             else -> null
         }
     }
@@ -110,6 +119,8 @@ class IslandNotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         val i = integrationFor(sbn) ?: return
         if (removed) { IslandBus.emit(Signal.Clear(i)); return }
+        // Au (re)démarrage du service, on ne ressort pas d'anciens messages ou rappels
+        if ((i == Integration.MESSAGES || i == Integration.REMINDERS) && System.currentTimeMillis() - sbn.postTime > 15_000) return
         val n = sbn.notification
         val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: sbn.packageName
@@ -117,7 +128,15 @@ class IslandNotificationListener : NotificationListenerService() {
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX)
         val p = ex.getInt(Notification.EXTRA_PROGRESS)
         val pct = if (max > 0 && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) p * 100 / max else null
+        val app = appLabel(sbn.packageName).uppercase()
         val card = when (i) {
+            Integration.CALLS -> null
+            Integration.MESSAGES ->
+                CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
+            Integration.REMINDERS ->
+                CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
+            Integration.DELIVERY ->
+                CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
             Integration.CLOCK, Integration.GRAVL ->
                 CardData(text ?: title, title, null, GlyphView.HOURGLASS, compact = text ?: title.take(10))
             Integration.PROGRESS ->
@@ -125,8 +144,21 @@ class IslandNotificationListener : NotificationListenerService() {
             else ->
                 CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
         }
-        IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), text, pct, open = { runCatching { n.contentIntent?.send() } }, card = card)))
+        // Appel : boutons Répondre / Refuser repris de la notification
+        val acts = if (i == Integration.CALLS) n.actions.orEmpty().take(2).mapNotNull { a ->
+            a.title?.toString()?.takeIf { it.isNotBlank() }?.let { t -> LiveAction(t.uppercase()) { runCatching { a.actionIntent?.send() } } }
+        } else emptyList()
+        val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
+        val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
+        // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
+        val ttl = when (i) { Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L; else -> 0L }
+        IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), sub, pct, ttlMs = ttl, actions = acts,
+            open = { runCatching { n.contentIntent?.send() } }, card = card)))
     }
+
+    private fun appLabel(pkg: String): String = runCatching {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg.substringAfterLast('.'))
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn, false)
     override fun onNotificationRemoved(sbn: StatusBarNotification) = handle(sbn, true)

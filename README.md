@@ -10,7 +10,7 @@
    `build.bat release`    -> APK signé (crée `nothingisland.jks` au 1er lancement, GARDE-LE)
 
 ## Publier une mise à jour
-`gh auth login` (une fois), puis `publish.bat 1.1.0` : monte la version, build, push, crée la release GitHub avec l'APK.
+`gh auth login` (une fois), puis `publish.bat` (ou `publish.bat 1.1.0`) : monte la version automatiquement, build, push, crée la release GitHub avec l'APK.
 Dans l'app, onglet MAJ : vérifie, télécharge et installe.
 (Repo privé : l'API GitHub exige un token, le plus simple est un repo public pour les releases.)
 

@@ -3,10 +3,11 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 title Nothing Island - publier
 set V=%~1
+set AUTO=
 if "%V%"=="" (
-  echo  Usage : publish.bat X.Y.Z
-  if not defined NOPAUSE pause
-  exit /b 1
+  rem Pas de numero donne : on prend la version actuelle, et on avance tant qu'elle existe deja sur GitHub
+  set AUTO=1
+  for /f "tokens=2 delims==" %%a in ('findstr /b "versionName=" gradle.properties') do set V=%%a
 )
 echo.
 echo  ========================================
@@ -15,7 +16,7 @@ echo  ========================================
 call :run
 set RC=%errorlevel%
 echo.
-if %RC%==0 (echo  [TERMINE] Release v%V% publiee. Ouvre l'app ^> MAJ.) else (echo  [ERREUR] code %RC% - lis les lignes au-dessus.)
+if %RC%==0 (echo  [TERMINE] Release v%V% publiee. Ouvre l'app ^> Mise a jour.) else (echo  [ERREUR] code %RC% - lis les lignes au-dessus.)
 if not defined NOPAUSE pause
 exit /b %RC%
 
@@ -49,8 +50,17 @@ if not exist .git (
   git remote add origin https://github.com/%REPO%.git
 )
 
+:checkver
 gh release view v%V% --repo %REPO% >nul 2>nul
-if not errorlevel 1 (echo   La version v%V% existe deja sur GitHub. Choisis un numero plus grand. & exit /b 1)
+if not errorlevel 1 (
+  if defined AUTO (
+    for /f %%v in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bump.ps1" -From !V!') do set V=%%v
+    goto checkver
+  )
+  echo   La version v%V% existe deja sur GitHub. Choisis un numero plus grand.
+  exit /b 1
+)
+echo   Version retenue : v%V%
 
 echo.
 echo  [3/5] Version
@@ -61,6 +71,7 @@ echo   v%V%
 echo.
 echo  [4/5] Build release
 set NOPAUSE=1
+set NOBUMP=1
 call build.bat release
 if errorlevel 1 exit /b 1
 

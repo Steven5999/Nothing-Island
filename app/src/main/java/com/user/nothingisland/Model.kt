@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 enum class IslandEvent(val title: String, val desc: String, val label: String, val detail: String) {
     LOW_BATTERY("Batterie faible", "Se déclenche à 20 %, 10 % et 5 %", "BATTERIE", "FAIBLE"),
     DEVICE_UNLOCKED("Appareil déverrouillé", "Mot de passe, schéma ou biométrie", "ÉCRAN", "DÉVERROUILLÉ"),
-    APP_UPDATED("Application mise à jour", "Célébration quand Nothing Island se met à jour", "ÎLE", "MIS À JOUR"),
+    APP_UPDATED("Application mise à jour", "Célébration quand Nothing Island se met à jour", "ISLAND", "MIS À JOUR"),
     WIFI_ON("Wi-Fi connecté", "Connexion à un réseau Wi-Fi", "WI-FI", "CONNECTÉ"),
     WIFI_OFF("Wi-Fi déconnecté", "Perte de la connexion Wi-Fi", "WI-FI", "DÉCONNECTÉ"),
     HEADPHONES_ON("Casque connecté", "Casque filaire ou Bluetooth", "CASQUE", "CONNECTÉ"),
@@ -34,8 +34,10 @@ enum class IslandEvent(val title: String, val desc: String, val label: String, v
 }
 
 enum class Integration(val title: String, val desc: String) {
+    CALLS("Appels", "Appel entrant et appel en cours, avec Répondre / Refuser"),
+    MESSAGES("Messages", "SMS, WhatsApp, Telegram, Signal et autres messageries"),
     MEDIA("Lecteur multimédia", "Musique, podcasts et livres audio"),
-    GRAVL("Gravl", "Minuteurs de repos d'entraînement"),
+    GRAVL("Sport", "Séances et minuteurs de repos (Gravl, Strava, Garmin…)"),
     NAVIGATION("Navigation", "Guidage Google Maps"),
     FLASHLIGHT("Lampe torche", "Contrôle de la luminosité"),
     CLOCK("Horloge", "Minuteurs et chronomètres"),
@@ -43,6 +45,8 @@ enum class Integration(val title: String, val desc: String) {
     SPORTS("Scores sportifs", "Scores et matchs en direct"),
     VOICE("Enregistrement vocal", "Activité de Google Recorder"),
     PROGRESS("Progression", "Progression en direct"),
+    REMINDERS("Rappels", "Agenda et rappels (Google Agenda, tâches)"),
+    DELIVERY("Trajets et livraisons", "Uber, Bolt, Deliveroo, Uber Eats…"),
 }
 
 class LiveAction(val label: String, val run: () -> Unit)
@@ -59,6 +63,8 @@ class CardData(
     val level: Float = -1f,
     val onLevel: ((Float) -> Unit)? = null,
     val action: (() -> Unit)? = null,
+    /** Texte libre sous la valeur (aperçu d'un message, détail d'un rappel). */
+    val body: String? = null,
 )
 
 class MediaControls(
@@ -113,7 +119,8 @@ object Prefs {
     fun order(c: Context): List<Integration> {
         val saved = (sp(c).getString("order", "") ?: "").split(",")
             .mapNotNull { runCatching { Integration.valueOf(it) }.getOrNull() }
-        return saved + Integration.values().filter { it !in saved }
+        // Les nouvelles intégrations arrivent en tête (appels et messages d'abord), puis l'ordre choisi est respecté
+        return Integration.values().filter { it !in saved } + saved
     }
     fun setOrder(c: Context, l: List<Integration>) =
         sp(c).edit().putString("order", l.joinToString(",") { it.name }).apply()

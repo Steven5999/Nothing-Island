@@ -27,7 +27,7 @@ goto menu
 
 :publier
 set V=
-set /p V=  Numero de version, ex 1.1.0 : 
+set /p V=  Numero de version (Entree = automatique) : 
 call publish.bat %V%
 echo.
 pause

@@ -394,8 +394,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         squircle = Prefs.int(ctx, "idle_shape", 0) == 1
         edgePx = dp(Prefs.int(ctx, "edge_margin", 24))
         maxWPct = Prefs.int(ctx, "max_w_pct", 100)
-        cardWPx = dp(Prefs.int(ctx, "max_card_w", 372))
-        cardHPx = dp(Prefs.int(ctx, "max_card_h", 600))
+        cardWPx = dp(Prefs.int(ctx, "max_card_w", 310))
+        cardHPx = dp(Prefs.int(ctx, "max_card_h", 160))
         fxLevel = Prefs.int(ctx, "fx_level", 1)
         pressFx = Prefs.bool(ctx, "press_fx", true)
     }
@@ -435,7 +435,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             if (displayId != Display.DEFAULT_DISPLAY) return
             val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
             val l = rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270
-            if (l != landscape) { landscape = l; detectCutout(); applyStyle() }
+            if (l != landscape) {
+                landscape = l; detectCutout(); applyStyle()
+                // Android met un instant à mettre à jour la caméra et l'écran après une rotation : on revérifie
+                h.postDelayed({ detectCutout(); applyStyle() }, 600)
+            }
         }
     }
     private var camD = 0
@@ -536,18 +540,25 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
     }
     private val glow = GlowView(ctx).apply { visibility = View.GONE }
+    /** Style commun de toutes les cartes : petit libellé rouge en majuscules (police points). */
+    private fun cardLabelStyle(tv: TextView) = tv.apply {
+        typeface = font; textSize = 10.5f; letterSpacing = 0.14f; maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END; setTextColor(accent)
+    }
+    private val mLabel = cardLabelStyle(TextView(ctx))
     private val mTitle = TextView(ctx).apply {
-        typeface = font; setTextColor(Color.WHITE); textSize = 17f; letterSpacing = 0.02f
-        maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+        typeface = font; setTextColor(Color.WHITE); textSize = 15f; letterSpacing = 0.02f
+        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
     private val mArtist = TextView(ctx).apply {
-        typeface = font; setTextColor(0xB0FFFFFF.toInt()); textSize = 12f; letterSpacing = 0.04f
+        typeface = font; setTextColor(0xB0FFFFFF.toInt()); textSize = 11f; letterSpacing = 0.04f
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
     private val wave = WaveView(ctx)
-    private val tLeft = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()) }
-    private val tRight = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END }
-    private val timesRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+    private val tLeft = TextView(ctx).apply { typeface = font; textSize = 10f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 1 }
+    private val tRight = TextView(ctx).apply { typeface = font; textSize = 10f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; maxLines = 1 }
+    /** Ligne de progression : temps écoulé · onde · temps restant. */
+    private val timesRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private fun glyphBtn(kind: Int, bgCol: Int, tint: Int): FrameLayout = FrameLayout(ctx).apply {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bgCol) }
         addView(GlyphView(ctx, kind).apply { this.tint = tint }, FrameLayout.LayoutParams(-1, -1))
@@ -556,7 +567,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val playBtn = glyphBtn(GlyphView.PAUSE, Color.WHITE, Color.BLACK)
     private val nextBtn = glyphBtn(GlyphView.NEXT, 0x33FFFFFF, Color.WHITE)
     private val ctrlRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-    private val mediaPanel = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(18), dp(16), dp(18), dp(12)) }
+    private val mediaPanel = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; setPadding(dp(18), dp(12), dp(18), dp(10)) }
     private val ticker = Runnable { updateMediaProgress() }
     private var inCard = false
     private var cardItem: LiveItem? = null
@@ -564,25 +575,34 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val cardArt = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0x22FFFFFF); clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(14).toFloat()) }
+            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }
         }
     }
     private val mediaHead = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val mediaText = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val liquid = LiquidView(ctx).apply { visibility = View.GONE }
     private val cBig = TextView(ctx).apply {
-        typeface = Typeface.create(font, Typeface.BOLD); setTextColor(Color.WHITE); textSize = 30f; letterSpacing = 0.02f; maxLines = 1
+        typeface = Typeface.create(font, Typeface.BOLD); setTextColor(Color.WHITE); textSize = 34f; letterSpacing = 0.02f
+        maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
-    private val cLabel = TextView(ctx).apply { typeface = font; textSize = 13f; letterSpacing = 0.06f; setTextColor(accent); maxLines = 1 }
-    private val cSub = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 1 }
-    private val cStats = TextView(ctx).apply { typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END }
+    private val cLabel = cardLabelStyle(TextView(ctx))
+    private val cSub = TextView(ctx).apply {
+        typeface = font; textSize = 10.5f; letterSpacing = 0.06f; setTextColor(0xB0FFFFFF.toInt())
+        maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.END
+    }
+    private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
+    private val cBody = TextView(ctx).apply {
+        typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
+    }
     private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS)
     private val cPower = glyphBtn(GlyphView.POWER, 0xFFD71921.toInt(), Color.WHITE)
     private val cSlider = WaveView(ctx).apply { visibility = View.GONE }
-    private val cLeftCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    /** En-tête commun : icône + libellé rouge à gauche, info grise à droite. */
+    private val cHead = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val cRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val cardContent = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(16)) }
-    private val cardPanel = FrameLayout(ctx).apply { visibility = View.GONE }
+    private val cardContent = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14)) }
+    private val cardPanel = FrameLayout(ctx).apply { visibility = View.GONE; minimumHeight = dp(120) }
     private val dimRun = Runnable { root.animate().alpha(0.55f).setDuration(4000).start() }
 
     private val endEvent = Runnable { if (suppressedKey === current) suppressedKey = null; current = null; next() }
@@ -618,29 +638,33 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
         below.addView(bar, LinearLayout.LayoutParams(mp, dp(3)).apply { marginStart = dp(18); marginEnd = dp(18) })
         below.addView(actionsRow, LinearLayout.LayoutParams(wc, wc).apply { topMargin = dp(8); bottomMargin = dp(12) })
-        mediaText.addView(mTitle, LinearLayout.LayoutParams(mp, wc))
+        mediaText.addView(mLabel, LinearLayout.LayoutParams(mp, wc))
+        mediaText.addView(mTitle, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(2) })
         mediaText.addView(mArtist, LinearLayout.LayoutParams(mp, wc))
-        mediaHead.addView(cardArt, LinearLayout.LayoutParams(dp(64), dp(64)))
-        mediaHead.addView(mediaText, LinearLayout.LayoutParams(0, wc, 1f).apply { marginStart = dp(14) })
+        mediaHead.addView(cardArt, LinearLayout.LayoutParams(dp(52), dp(52)))
+        mediaHead.addView(mediaText, LinearLayout.LayoutParams(0, wc, 1f).apply { marginStart = dp(12) })
         mediaPanel.addView(mediaHead, LinearLayout.LayoutParams(mp, wc))
-        mediaPanel.addView(wave, LinearLayout.LayoutParams(mp, dp(24)).apply { topMargin = dp(10) })
-        timesRow.addView(tLeft, LinearLayout.LayoutParams(0, wc, 1f))
-        timesRow.addView(tRight, LinearLayout.LayoutParams(0, wc, 1f))
-        mediaPanel.addView(timesRow, LinearLayout.LayoutParams(mp, wc))
-        ctrlRow.addView(prevBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(14) })
-        ctrlRow.addView(playBtn, LinearLayout.LayoutParams(dp(56), dp(56)))
-        ctrlRow.addView(nextBtn, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(14) })
-        mediaPanel.addView(ctrlRow, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(6) })
+        timesRow.addView(tLeft, LinearLayout.LayoutParams(dp(38), wc))
+        timesRow.addView(wave, LinearLayout.LayoutParams(0, dp(22), 1f))
+        timesRow.addView(tRight, LinearLayout.LayoutParams(dp(38), wc))
+        mediaPanel.addView(timesRow, LinearLayout.LayoutParams(mp, dp(22)).apply { topMargin = dp(6) })
+        ctrlRow.addView(prevBtn, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(18) })
+        ctrlRow.addView(playBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
+        ctrlRow.addView(nextBtn, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(18) })
+        mediaPanel.addView(ctrlRow, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(4) })
         below.addView(mediaPanel, LinearLayout.LayoutParams(mp, wc))
-        cLeftCol.addView(cBig); cLeftCol.addView(cLabel); cLeftCol.addView(cSub)
-        cRow.addView(cLeftCol, LinearLayout.LayoutParams(0, wc, 1f))
+        cHead.addView(cIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
+        cHead.addView(cLabel, LinearLayout.LayoutParams(0, wc, 1f))
+        cHead.addView(cSub, LinearLayout.LayoutParams(wc, wc).apply { marginStart = dp(8) })
+        cRow.addView(cBig, LinearLayout.LayoutParams(0, wc, 1f))
         cRow.addView(cStats, LinearLayout.LayoutParams(wc, wc).apply { marginStart = dp(8) })
-        cRow.addView(cIcon, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(8) })
-        cRow.addView(cPower, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(8) })
-        cardContent.addView(cRow, LinearLayout.LayoutParams(mp, wc))
-        cardContent.addView(cSlider, LinearLayout.LayoutParams(mp, dp(26)).apply { topMargin = dp(10) })
+        cRow.addView(cPower, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(10) })
+        cardContent.addView(cHead, LinearLayout.LayoutParams(mp, wc))
+        cardContent.addView(cRow, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(8) })
+        cardContent.addView(cBody, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(6) })
+        cardContent.addView(cSlider, LinearLayout.LayoutParams(mp, dp(26)).apply { topMargin = dp(8) })
         cardPanel.addView(liquid, FrameLayout.LayoutParams(mp, mp))
-        cardPanel.addView(cardContent, FrameLayout.LayoutParams(mp, wc))
+        cardPanel.addView(cardContent, FrameLayout.LayoutParams(mp, wc, Gravity.CENTER_VERTICAL))
         below.addView(cardPanel, LinearLayout.LayoutParams(mp, wc))
         listOf(prevBtn, playBtn, nextBtn, cPower).forEach { addPress(it) }
         cPower.setOnClickListener { cardItem?.card?.action?.invoke(); keepExpanded() }
@@ -678,6 +702,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         pill.setOnLongClickListener { topLive()?.open?.invoke(); true }
     }
 
+    // Dernière mesure valide du trou de la caméra en portrait : sert de secours si Android renvoie
+    // une valeur vide ou transitoire (juste après une rotation, par exemple).
+    private var goodCw = 0
+    private var goodCh = 0
+    private var goodCx = 0f
+    private var goodCy = 0f
+
     /** Lit la taille et la position brutes du trou de la caméra. */
     private fun detectCutout() {
         val disp = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -685,6 +716,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (r != null && !r.isEmpty) {
             baseCw = r.width(); baseCh = r.height()
             baseCx = r.exactCenterX(); baseCy = r.top + minOf(r.height(), dp(30)) / 2f
+            if (!landscape) { goodCw = baseCw; goodCh = baseCh; goodCx = baseCx; goodCy = baseCy }
+        } else if (!landscape && goodCw > 0) {
+            baseCw = goodCw; baseCh = goodCh; baseCx = goodCx; baseCy = goodCy
         } else {
             baseCw = dp(26); baseCh = dp(26); baseCx = screenW() / 2f; baseCy = dp(24).toFloat()
         }
@@ -721,7 +755,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
         (playBtn.background as GradientDrawable).setColor(text)
-        cBig.setTextColor(text); cSub.setTextColor(sub); cStats.setTextColor(sub)
+        cLabel.setTextColor(accent); mLabel.setTextColor(accent)
+        cBig.setTextColor(text); cSub.setTextColor(sub); cStats.setTextColor(sub); cBody.setTextColor(sub)
         val artSz = (topH - dp(8)).coerceIn(dp(16), dp(34))
         (artIv.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = artSz; it.height = artSz }
         userBg = Prefs.int(ctx, "c_bg", Color.BLACK)
@@ -794,6 +829,17 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         return maxOf(minOf(room, pct), gapW + dp(24))
     }
 
+    /**
+     * Largeur max réelle de la CARTE : indépendante de la « largeur max de l'île » (%).
+     * Seules la marge d'écran (des deux côtés de la caméra) et le réglage « Largeur max de la carte » la limitent.
+     */
+    private fun maxCardW(): Int {
+        val sw = screenW()
+        val cx = sw / 2 + baseX()
+        val room = 2 * (minOf(cx, sw - cx) - edgePx)
+        return maxOf(minOf(room, cardWPx), dp(160))
+    }
+
     // ───────── Visuel des limites (directement sur l'île) ─────────
     fun showLimits(ms: Long = 3500) {
         h.post {
@@ -828,12 +874,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val v = limitsView ?: return
         val sw = screenW().toFloat()
         val iw = maxIslandW()
-        val cw = minOf(iw, cardWPx)
+        val cw = maxCardW()
         v.cx = sw / 2f + baseX()
         v.islandTop = baseY().toFloat(); v.islandH = topH.toFloat(); v.islandW = iw.toFloat()
         v.cardTop = cardTop().toFloat(); v.cardW = cw.toFloat(); v.cardH = cardHPx.toFloat()
         v.edge = edgePx.toFloat(); v.corner = cornerPx; v.accent = accent
-        v.islandLabel = "ÎLE MAX " + (iw / d).toInt() + " dp" + if (maxWPct < 100) " · $maxWPct %" else ""
+        v.islandLabel = "ISLAND MAX " + (iw / d).toInt() + " dp" + if (maxWPct < 100) " · $maxWPct %" else ""
         v.cardLabel = "CARTE MAX " + (cw / d).toInt() + " × " + (cardHPx / d).toInt() + " dp"
         v.invalidate()
     }
@@ -1061,12 +1107,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
             } else { lastArt = null; artDom = 0; cardArt.setImageDrawable(null) }
             val light = if (artDom != 0 && Prefs.bool(ctx, "dynamic_color", true)) ColorUtils.blendARGB(artDom, Color.WHITE, 0.6f) else accent
-            eq.color = light; wave.color = light
+            eq.color = light; wave.color = light; mLabel.setTextColor(light)
             dot.visibility = View.GONE
             if (expanded) {
                 showMedia = true
                 titleTv.visibility = View.GONE
                 val trackChanged = mediaWasShown && mTitle.text.isNotEmpty() && mTitle.text.toString() != item.title
+                mLabel.text = if (item.playing) "EN LECTURE" else "EN PAUSE"
                 mTitle.text = item.title
                 mArtist.text = item.subtitle ?: ""
                 if (trackChanged) slideIn(mTitle, mArtist)
@@ -1092,10 +1139,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 cLabel.visibility = if (cd.label.isNullOrBlank()) View.GONE else View.VISIBLE
                 cSub.text = cd.sub ?: ""
                 cSub.visibility = if (cd.sub.isNullOrBlank()) View.GONE else View.VISIBLE
+                cBody.text = cd.body ?: ""
+                cBody.visibility = if (cd.body.isNullOrBlank()) View.GONE else View.VISIBLE
                 cStats.text = cd.stats.joinToString("\n")
                 cStats.visibility = if (cd.stats.isEmpty()) View.GONE else View.VISIBLE
-                cIcon.kind = cd.icon; cIcon.tint = accent; cIcon.invalidate()
-                cIcon.visibility = if (cd.action == null) View.VISIBLE else View.GONE
+                // Le bouton power est déjà à droite : l'icône d'en-tête devient alors un simple point
+                cIcon.kind = if (cd.icon == GlyphView.POWER) GlyphView.DOT else cd.icon
+                cIcon.tint = accent; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
@@ -1119,7 +1169,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     actionsRow.addView(TextView(ctx).apply {
                         text = a.label; typeface = font; textSize = 13f; setTextColor(Color.WHITE)
                         gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(8))
-                        background = GradientDrawable().apply { setColor(0xFF1F1F1F.toInt()); cornerRadius = dp(18).toFloat() }
+                        background = GradientDrawable().apply { setColor(0xFF1F1F1F.toInt()); cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0x33FFFFFF) }
                         addPress(this)
                         setOnClickListener { a.run() }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) })
@@ -1131,8 +1181,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         actionsRow.visibility = if (showActions) View.VISIBLE else View.GONE
         mediaPanel.visibility = if (showMedia) View.VISIBLE else View.GONE
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
-        if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHead, wave, timesRow, ctrlRow))
-        if (showCard && !cardWasShown) staggerIn(listOf(cRow, cSlider))
+        if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHead, timesRow, ctrlRow))
+        if (showCard && !cardWasShown) staggerIn(listOf(cHead, cRow, cBody, cSlider))
         if (!showCard) { bigTarget = ""; countAnim?.cancel(); countAnim = null }
         breathe(ev == null && item != null && dot.visibility == View.VISIBLE)
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
@@ -1308,6 +1358,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun setBig(text: String, animate: Boolean) {
         if (text == bigTarget) return
         bigTarget = text
+        cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; else -> 17f }
         countAnim?.cancel(); countAnim = null
         val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)
         if (!animate || m == null || reduceAnim()) { cBig.text = text; return }
@@ -1390,8 +1441,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             actionsRow.measure(unspec, unspec)
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
-        val maxW = maxIslandW()
-        if (inCard) tw = minOf(maxW, cardWPx) else tw += dp(Prefs.int(ctx, "len_adj", 0))
+        val maxW = if (inCard) maxCardW() else maxIslandW()
+        if (inCard) tw = maxW else tw += dp(Prefs.int(ctx, "len_adj", 0))
         tw = maxOf(minOf(tw, maxW), gapW + dp(if (idleMode) 16 else 24))
         tw = minOf(tw, maxW)
         if (!idleMode && !inCard) fitText(tw)
@@ -1433,7 +1484,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     /** Facteur d'agrandissement (pop) borné pour ne jamais dépasser les tailles max. */
     private fun safeScale(want: Float): Float {
-        var s = minOf(want, maxIslandW().toFloat() / targetW.coerceAtLeast(1))
+        var s = minOf(want, (if (inCard) maxCardW() else maxIslandW()).toFloat() / targetW.coerceAtLeast(1))
         if (inCard) s = minOf(s, cardHPx.toFloat() / targetH.coerceAtLeast(1))
         return s.coerceAtLeast(1f)
     }
@@ -1530,7 +1581,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 val t = it.animatedValue as Float
                 val raw = (it.currentPlayTime.toFloat() / dur).coerceIn(0f, 1f)
                 // Le ressort dépasse la cible (rebond) : on plafonne pour ne JAMAIS franchir les tailles max
-                val capW = if (inCard) minOf(maxIslandW(), cardWPx) else maxIslandW()
+                // Pendant la fermeture d'une carte (OUT_HIDE), on garde la largeur de carte pour éviter un saut
+                val capW = when {
+                    inCard -> maxCardW()
+                    mode == Mode.OUT_HIDE -> maxOf(maxIslandW(), maxCardW())
+                    else -> maxIslandW()
+                }
                 lp.width = (fw + (tw - fw) * t).toInt().coerceIn(1, maxOf(capW, 1))
                 lp.height = (fh + (th - fh) * t).toInt().coerceAtLeast(1).let { hh -> if (inCard) minOf(hh, cardHPx) else hh }
                 bg.cornerRadius = if (idleMode && !inCard && squircle) lp.height * 0.34f else minOf(lp.height / 2f, cornerPx)

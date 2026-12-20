@@ -20,7 +20,11 @@ if not defined NOPAUSE pause
 exit /b %RC%
 
 :run
+rem Numero de version automatique : +1 a chaque build (sauf publish.bat, qui impose le sien)
+if not defined NOBUMP powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bump.ps1" -Apply >nul
 for /f "tokens=2 delims==" %%a in ('findstr /b "versionName=" gradle.properties') do set VER=%%a
+echo.
+echo   Version : %VER%
 
 echo.
 echo  [1/5] Java

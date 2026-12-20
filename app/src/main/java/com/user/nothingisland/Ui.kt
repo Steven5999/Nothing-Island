@@ -13,6 +13,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.*
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -43,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -165,7 +169,7 @@ fun Screen(title: String, content: LazyListScope.() -> Unit) = LazyColumn(
         Row(Modifier.padding(top = 24.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             PulseDot(6.dp)
             Spacer(Modifier.width(6.dp))
-            Text(title, fontFamily = dotFont(), fontSize = 40.sp, color = NWhite)
+            Text(title, fontFamily = dotFont(), fontSize = 34.sp, color = NWhite, maxLines = 1)
         }
     }
     content()
@@ -181,6 +185,10 @@ fun Integration.icon(): ImageVector = when (this) {
     Integration.SPORTS -> Icons.Rounded.SportsSoccer
     Integration.VOICE -> Icons.Rounded.Mic
     Integration.PROGRESS -> Icons.Rounded.CloudDownload
+    Integration.CALLS -> Icons.Rounded.Call
+    Integration.MESSAGES -> Icons.Rounded.Message
+    Integration.REMINDERS -> Icons.Rounded.Event
+    Integration.DELIVERY -> Icons.Rounded.DeliveryDining
 }
 
 // ───────── Tests ─────────
@@ -188,7 +196,7 @@ fun Integration.icon(): ImageVector = when (this) {
 fun whenIslandReady(ctx: Context, go: () -> Unit) {
     if (IslandService.running) { go(); return }
     if (!Settings.canDrawOverlays(ctx) && !a11yEnabled(ctx)) {
-        Toast.makeText(ctx, "Autorise d'abord l'accessibilité ou « Affichage par-dessus » (onglet ÎLE)", Toast.LENGTH_LONG).show(); return
+        Toast.makeText(ctx, "Autorise d'abord l'accessibilité ou « Affichage par-dessus » (onglet ISLAND)", Toast.LENGTH_LONG).show(); return
     }
     IslandControl.start(ctx)
     val h = Handler(Looper.getMainLooper())
@@ -223,7 +231,17 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         ), force = true))
         return@whenIslandReady
     }
+    if (i == Integration.CALLS) {
+        IslandBus.emit(Signal.Live(LiveItem(
+            i, "Maman", "APPEL ENTRANT", ttlMs = 6000,
+            actions = listOf(LiveAction("REFUSER") {}, LiveAction("RÉPONDRE") {}),
+        ), force = true))
+        return@whenIslandReady
+    }
     val card = when (i) {
+        Integration.MESSAGES -> CardData("Léa", "MESSAGE", "WHATSAPP", GlyphView.DOT, compact = "Léa", body = "On se retrouve à 19h devant le cinéma ?")
+        Integration.REMINDERS -> CardData("Réunion d'équipe", "RAPPEL", "DANS 10 MIN", GlyphView.HOURGLASS, compact = "Réunion", body = "Salle 3 · 14:30")
+        Integration.DELIVERY -> CardData("Ton livreur arrive", "LIVRAISON", "UBER EATS", GlyphView.BOLT, compact = "4 MIN", body = "Arrivée estimée dans 4 minutes")
         Integration.CLOCK, Integration.GRAVL -> CardData("00:45", "TEMPS DE REPOS", "EXEMPLE", GlyphView.HOURGLASS, compact = "00:45")
         Integration.FLASHLIGHT -> CardData("LAMPE TORCHE", "70 % INTENSITÉ", null, GlyphView.POWER, compact = "ON", level = 0.7f, onLevel = {}, action = {})
         Integration.CHARGING -> CardData("55 %", "EN CHARGE", "45 MIN RESTANTES", GlyphView.BOLT, compact = "55 %",
@@ -260,10 +278,9 @@ fun App() {
                 when (dest.first) {
                     "pos" -> SizePositionScreen(close)
                     "anim" -> AnimationsScreen(close)
-                    "mini" -> MiniCapsuleScreen(close)
                     "vibe" -> VibrationScreen(close)
                     "vis" -> VisibilityScreen(close)
-                    "style" -> StyleScreen(close)
+                    "look" -> AppearanceScreen(close)
                     else -> when (dest.second) {
                         0 -> HomeScreen { sub = it }
                         1 -> IntegrationsScreen()
@@ -279,7 +296,8 @@ fun App() {
 @Composable
 fun BottomBar(sel: Int, onSel: (Int) -> Unit) {
     val ctx = LocalContext.current
-    val items = listOf("ÎLE" to Icons.Rounded.Circle, "APPS" to Icons.Rounded.Apps, "ÉVÉN." to Icons.Rounded.Bolt, "MAJ" to Icons.Rounded.SystemUpdate)
+    // Barre du bas : icônes uniquement (le nom complet sert de description d'accessibilité)
+    val items = listOf("Island" to Icons.Rounded.Circle, "Applications" to Icons.Rounded.Apps, "Événements" to Icons.Rounded.Bolt, "Mise à jour" to Icons.Rounded.SystemUpdate)
     val shape = RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxWidth().background(NBlack).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(66.dp).clip(shape).background(NCard).border(1.dp, NLine, shape).padding(5.dp)) {
@@ -296,9 +314,7 @@ fun BottomBar(sel: Int, onSel: (Int) -> Unit) {
                         Modifier.weight(1f).fillMaxHeight().bounceClick { if (!on) { Haptics.pulse(ctx, "app"); onSel(i) } },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(icon, null, tint = c, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = sc; scaleY = sc })
-                        Spacer(Modifier.height(3.dp))
-                        Text(label, fontFamily = dotFont(), fontSize = 11.sp, letterSpacing = 1.sp, color = c, maxLines = 1)
+                        Icon(icon, label, tint = c, modifier = Modifier.size(28.dp).graphicsLayer { scaleX = sc; scaleY = sc })
                     }
                 }
             }
@@ -342,7 +358,7 @@ fun ColorRow(label: String, key: String, def: Int) {
     }
 }
 
-// ───────── Onglet ÎLE ─────────
+// ───────── Onglet ISLAND ─────────
 @Composable
 fun PermRow(name: String, desc: String, ok: Boolean, onGrant: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -373,7 +389,7 @@ fun HeroCard(running: Boolean, onToggle: () -> Unit) {
                         label = "status",
                     ) { on -> Text(if (on) "ACTIF" else "ARRÊTÉ", fontFamily = dotFont(), color = NWhite, fontSize = 36.sp) }
                 }
-                Text(if (running) "L'île est affichée sur ton écran" else "Touche le bouton pour l'afficher", color = NGray, fontSize = 13.sp)
+                Text(if (running) "Island est affiché sur ton écran" else "Touche le bouton pour l'afficher", color = NGray, fontSize = 13.sp)
             }
             Box(
                 Modifier.size(72.dp).bounceClick(onToggle).clip(CircleShape).background(btn)
@@ -425,7 +441,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
     val steps = listOf(a11yOk, listenerOk, notifOk, btOk, dndOk)
     val done = steps.count { it }
     val next: Pair<String, () -> Unit>? = when {
-        !a11yOk -> "Accessibilité (île au-dessus de la barre d'état)" to { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        !a11yOk -> "Accessibilité (Island au-dessus de la barre d'état)" to { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         !listenerOk -> "Accès aux notifications (média, minuteurs)" to { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         !notifOk -> "Notifications" to { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         !btOk -> "Bluetooth (nom des appareils)" to { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
@@ -433,7 +449,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         else -> null
     }
 
-    Screen("ÎLE") {
+    Screen("ISLAND") {
         item {
             Spacer(Modifier.height(20.dp))
             HeroCard(running) { toggle() }
@@ -481,25 +497,44 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         }
         item {
             SectionTitle("Autorisations")
+            val allOk = done == steps.size
+            var open by rememberSaveable { mutableStateOf(false) }
+            val shown = !allOk || open
             NCard {
-                PermRow("Accessibilité", "Recommandé : affiche l'île AU-DESSUS de la barre d'état (heure, icônes)", a11yOk) {
-                    ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                if (allOk) {
+                    // Tout est autorisé : la catégorie est réduite, on la déplie d'un toucher
+                    val rot by animateFloatAsState(if (open) 180f else 0f, tween(250), label = "permArrow")
+                    Row(
+                        Modifier.fillMaxWidth().bounceClick { Haptics.pulse(ctx, "app"); open = !open }.padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TitleDesc("Tout est autorisé", "${steps.size}/${steps.size} autorisations accordées", Modifier.weight(1f))
+                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = NGray, modifier = Modifier.size(28.dp).rotate(rot))
+                    }
                 }
-                DotDivider()
-                PermRow("Affichage par-dessus", "Alternative : l'île passe sous la barre d'état", overlayOk) {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                }
-                DotDivider()
-                PermRow("Accès aux notifications", "Média, navigation, minuteurs, progression", listenerOk) {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                }
-                DotDivider()
-                PermRow("Notifications", "Notification du service", notifOk) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                DotDivider()
-                PermRow("Bluetooth", "Nom des appareils connectés", btOk) { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
-                DotDivider()
-                PermRow("Ne pas déranger", "Pour les événements Ne pas déranger", dndOk) {
-                    ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                AnimatedVisibility(shown, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column {
+                        if (allOk) DotDivider()
+                        PermRow("Accessibilité", "Recommandé : affiche Island AU-DESSUS de la barre d'état (heure, icônes)", a11yOk) {
+                            ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        DotDivider()
+                        PermRow("Affichage par-dessus", "Alternative : Island passe sous la barre d'état", overlayOk) {
+                            ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+                        }
+                        DotDivider()
+                        PermRow("Accès aux notifications", "Média, navigation, minuteurs, progression", listenerOk) {
+                            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                        DotDivider()
+                        PermRow("Notifications", "Notification du service", notifOk) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        DotDivider()
+                        PermRow("Bluetooth", "Nom des appareils connectés", btOk) { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                        DotDivider()
+                        PermRow("Ne pas déranger", "Pour les événements Ne pas déranger", dndOk) {
+                            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }
+                    }
                 }
             }
         }
@@ -510,19 +545,17 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 DotDivider()
                 NavRow("Animations", "Style, rebond, durée", Icons.Rounded.Animation) { onOpen("anim") }
                 DotDivider()
-                NavRow("Mini capsule", "Forme, échelle, île au repos", Icons.Rounded.Smartphone) { onOpen("mini") }
-                DotDivider()
                 NavRow("Vibration", "Intensité et ce qui vibre", Icons.Rounded.Vibration) { onOpen("vibe") }
                 DotDivider()
                 NavRow("Visibilité", "Écran de verrouillage, par application", Icons.Rounded.Visibility) { onOpen("vis") }
                 DotDivider()
-                NavRow("Style et couleurs", "Arrondi, contour, couleurs, musique", Icons.Rounded.Palette) { onOpen("style") }
+                NavRow("Apparence", "Mini capsule, forme, contour, couleurs, musique", Icons.Rounded.Palette) { onOpen("look") }
             }
         }
     }
 }
 
-// ───────── Onglet APPS (intégrations & ordre) ─────────
+// ───────── Onglet APPLICATIONS (intégrations & ordre) ─────────
 @Composable
 fun IntegrationsScreen() {
     val ctx = LocalContext.current
@@ -536,7 +569,7 @@ fun IntegrationsScreen() {
         Prefs.setOrder(ctx, order)
     }
 
-    Screen("APPS") {
+    Screen("APPLICATIONS") {
         item {
             Spacer(Modifier.height(20.dp))
             NCard {
@@ -548,7 +581,7 @@ fun IntegrationsScreen() {
         }
         item {
             SectionTitle("Intégrations et ordre")
-            Text("Choisis quelles apps peuvent apparaître dans l'île et leur ordre.", color = NGray, fontSize = 13.sp,
+            Text("Choisis quelles applications peuvent apparaître dans Island et leur ordre.", color = NGray, fontSize = 13.sp,
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp))
             NCard {
                 order.forEachIndexed { idx, i ->
@@ -577,14 +610,14 @@ fun IntegrationsScreen() {
     }
 }
 
-// ───────── Onglet ÉVÉN. ─────────
+// ───────── Onglet ÉVÉNEMENTS ─────────
 @Composable
 fun EventsScreen() {
     val ctx = LocalContext.current
     var sec by remember { mutableIntStateOf(Prefs.int(ctx, "display_sec", 5)) }
     var master by remember { mutableStateOf(Prefs.bool(ctx, "events_master")) }
 
-    Screen("ÉVÉN.") {
+    Screen("ÉVÉNEMENTS") {
         item {
             SectionTitle("Durée d'affichage")
             NCard {
@@ -625,7 +658,7 @@ fun EventsScreen() {
     }
 }
 
-// ───────── Onglet MAJ (GitHub) ─────────
+// ───────── Onglet MISE À JOUR (GitHub) ─────────
 @Composable
 fun UpdateScreen() {
     val ctx = LocalContext.current
@@ -649,7 +682,7 @@ fun UpdateScreen() {
     }
     LaunchedEffect(Unit) { check() }
 
-    Screen("MAJ") {
+    Screen("MISE À JOUR") {
         item {
             Spacer(Modifier.height(20.dp))
             NCard {
@@ -661,7 +694,7 @@ fun UpdateScreen() {
             }
         }
         item {
-            SectionTitle("Mise à jour")
+            SectionTitle("Dernière version")
             NCard {
                 Column(Modifier.padding(vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

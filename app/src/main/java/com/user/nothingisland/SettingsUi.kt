@@ -327,7 +327,8 @@ fun AnimPreview(
 fun LimitsPreview(maxWPct: Int, edge: Int, cardW: Int, cardH: Int) {
     val sw = LocalConfiguration.current.screenWidthDp.coerceAtLeast(300)
     val maxW = minOf(sw - 2 * edge, sw * maxWPct / 100).coerceAtLeast(80)
-    val cw = minOf(maxW, cardW)
+    // La carte a sa propre largeur : elle ne dépend plus de la largeur max de l'île
+    val cw = minOf(sw - 2 * edge, cardW).coerceAtLeast(80)
     val ch = minOf(cardH, 600)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val frameW = maxWidth * 0.6f
@@ -371,8 +372,8 @@ fun SizePositionScreen(onBack: () -> Unit) {
     var y by remember { mutableIntStateOf(Prefs.int(ctx, "adj_y", 0)) }
     var mw by remember { mutableIntStateOf(Prefs.int(ctx, "max_w_pct", 100)) }
     var edge by remember { mutableIntStateOf(Prefs.int(ctx, "edge_margin", 24)) }
-    var cardW by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_w", 372)) }
-    var cardH by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_h", 600)) }
+    var cardW by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_w", 310)) }
+    var cardH by remember { mutableIntStateOf(Prefs.int(ctx, "max_card_h", 160)) }
 
     // Le viseur n'existe que sur cet écran (et seulement quand l'appli est au premier plan)
     LifecycleResumeEffect(Unit) {
@@ -400,25 +401,25 @@ fun SizePositionScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            Hint("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si l'île est décalée.")
+            Hint("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si Island est décalé.")
             SectionTitle("Limites (anti-débordement)")
             LimitsPreview(mw, edge, cardW, cardH)
-            Hint("Zones rouges : marge d'écran. Pointillés : largeur max. Noir : île (contenu long) et carte, aux tailles limites. Le même visuel s'affiche en vrai sur ton écran, sur l'île, quand tu bouges un curseur.")
+            Hint("Zones rouges : marge d'écran. Pointillés : largeur max d'Island. Noir : Island (contenu long) et la carte, chacun à sa propre taille limite (la carte ne dépend pas de la largeur d'Island). Le même visuel s'affiche en vrai sur ton écran quand tu bouges un curseur.")
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
-                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max d'Island", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
                     PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it; IslandService.overlay?.showLimits() }
-                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
-                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max de la carte", "max_card_w", 310, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Hauteur max de la carte", "max_card_h", 160, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }
                     DotDivider()
-                    PrefToggle("Visuel sur l'île", "Affiche les limites directement sur ton écran, à la place réelle de l'île. Sinon, seulement quand tu règles un curseur.", "limits_live", false, tick) { IslandService.overlay?.showLimits() }
+                    PrefToggle("Visuel sur Island", "Affiche les limites directement sur ton écran, à la place réelle d'Island. Sinon, seulement quand tu règles un curseur.", "limits_live", false, tick) { IslandService.overlay?.showLimits() }
                 }
             }
-            Hint("L'île et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. La position est aussi bornée pour rester dans l'écran.")
+            Hint("Island et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. Carte par défaut : 310 × 160 dp. La position est aussi bornée pour rester dans l'écran.")
             ResetButton("Tout réinitialiser") {
                 resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h"))
-                x = 0; y = 0; mw = 100; edge = 24; cardW = 372; cardH = 600; tick++
+                x = 0; y = 0; mw = 100; edge = 24; cardW = 310; cardH = 160; tick++
             }
         }
     }
@@ -442,7 +443,7 @@ fun AnimationsScreen(onBack: () -> Unit) {
         item {
             Spacer(Modifier.height(16.dp))
             AnimPreview(mini, Prefs.int(ctx, "idle_shape", 0) == 1, style, bounce, ms, fx, reduce, press, trigger)
-            Hint("Aperçu en boucle avec tes réglages. Touche la capsule pour tester l'effet au toucher. « Animer » rejoue aussi sur la vraie île.")
+            Hint("Aperçu en boucle avec tes réglages. Touche la capsule pour tester l'effet au toucher. « Animer » rejoue aussi sur le vrai Island.")
             SectionTitle("État de l'aperçu")
             Segmented(listOf("Réduite", "Mini"), if (mini) 1 else 0) { mini = it == 1 }
             key(tick) {
@@ -529,12 +530,12 @@ fun VisibilityScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        PrefToggle("Île sur l'écran de verrouillage", "Selon le système ou le firmware, elle peut ne pas s'afficher correctement.", "lock_vis", true)
+                        PrefToggle("Island sur l'écran de verrouillage", "Selon le système ou le firmware, elle peut ne pas s'afficher correctement.", "lock_vis", true)
                     }
                 }
             }
             SectionTitle("Visibilité dans les applications")
-            if (!a11y) Hint("Nécessite le service d'accessibilité (onglet ÎLE) pour détecter l'application au premier plan.")
+            if (!a11y) Hint("Nécessite le service d'accessibilité (onglet ISLAND) pour détecter l'application au premier plan.")
             Spacer(Modifier.height(8.dp))
         }
         items(apps, key = { it.pkg }) { e ->
@@ -555,46 +556,33 @@ fun VisibilityScreen(onBack: () -> Unit) {
     }
 }
 
+/** Apparence : mini capsule + forme et contour + couleurs + style musique, regroupés sur un seul écran. */
 @Composable
-fun MiniCapsuleScreen(onBack: () -> Unit) {
+fun AppearanceScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     var shape by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "idle_shape", 0)) }
     var scale by remember(tick) { mutableIntStateOf(Prefs.int(ctx, "size_pct", 90)) }
-    SubScreen("Mini capsule", onBack, bottom = {
-        FloatingAction("Terminé", Icons.Rounded.Check, onBack)
-    }) {
+    SubScreen("Apparence", onBack) {
         item {
             Spacer(Modifier.height(16.dp))
             IslandPreview(mini = true, squircle = shape == 1, scalePct = scale)
             key(tick) {
+                SectionTitle("Mini capsule")
                 PrefSegmented("Forme", listOf("Ronde", "Squircle"), "idle_shape", 0, tick) { shape = it }
-                SectionTitle("Affichage")
+                Spacer(Modifier.height(10.dp))
                 NCard {
-                    PrefToggle("Île au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
+                    PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
                     DotDivider()
-                    PrefToggle("Masquer en paysage", "Cache l'île pendant une vidéo en plein écran", "hide_landscape", true, tick)
+                    PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
                     DotDivider()
                     PrefSlider("Échelle", "size_pct", 90, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
                     PrefSlider("Marge autour de la caméra", "gap_adj", 4, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
-            }
-            ResetButton { resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj")); tick++ }
-        }
-    }
-}
-
-@Composable
-fun StyleScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    var tick by remember { mutableIntStateOf(0) }
-    SubScreen("Style et couleurs", onBack) {
-        item {
-            key(tick) {
                 SectionTitle("Forme et contour")
                 NCard {
-                    StyleSlider("Arrondi (île agrandie)", "corner_dp", 34, 8, 40, " dp")
+                    StyleSlider("Arrondi (Island agrandi)", "corner_dp", 34, 8, 40, " dp")
                     StyleSlider("Épaisseur du contour", "outline_w", 0, 0, 4, " dp")
                 }
                 SectionTitle("Couleurs")
@@ -613,13 +601,13 @@ fun StyleScreen(onBack: () -> Unit) {
                     PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
                     ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
                     DotDivider()
-                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu l'île quand elle reste affichée (écran OLED)", "burnin", true)
+                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", true)
                     DotDivider()
                     StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
                 }
             }
-            ResetButton("Réinitialiser le style") {
-                resetPrefs(ctx, listOf("corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+            ResetButton("Réinitialiser l'apparence") {
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }

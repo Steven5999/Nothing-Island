@@ -72,7 +72,7 @@ fun SplashScreen(onReveal: () -> Unit, onDone: () -> Unit) {
     }
 
     val title = "NOTHING ISLAND"
-    val sub = "ÎLE DYNAMIQUE  ·  V" + BuildConfig.VERSION_NAME
+    val sub = "ISLAND DYNAMIQUE  ·  V" + BuildConfig.VERSION_NAME
     val red = Color(0xFFD71921)
     Canvas(
         Modifier.fillMaxSize()
