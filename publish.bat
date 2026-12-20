@@ -80,7 +80,7 @@ echo  [5/5] Envoi sur GitHub
 git add -A
 git commit -m "v%V%"
 git fetch origin >nul 2>nul
-git pull origin main --allow-unrelated-histories --no-edit >nul 2>nul
+git pull origin main --allow-unrelated-histories --no-edit -X ours >nul 2>nul
 git push -u origin main
 if errorlevel 1 exit /b 1
 gh release create v%V% dist\NothingIsland-v%V%.apk --title "v%V%" --generate-notes

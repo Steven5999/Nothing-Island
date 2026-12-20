@@ -38,7 +38,7 @@ enum class Integration(val title: String, val desc: String) {
     MESSAGES("Messages", "SMS, WhatsApp, Telegram, Signal et autres messageries"),
     MEDIA("Lecteur multimédia", "Musique, podcasts et livres audio"),
     GRAVL("Sport", "Séances et minuteurs de repos (Gravl, Strava, Garmin…)"),
-    NAVIGATION("Navigation", "Guidage Google Maps"),
+    NAVIGATION("Navigation", "Guidage Google Maps et Waze"),
     FLASHLIGHT("Lampe torche", "Contrôle de la luminosité"),
     CLOCK("Horloge", "Minuteurs et chronomètres"),
     CHARGING("Charge", "Niveau et état de charge"),
@@ -121,7 +121,7 @@ object Defaults {
     const val H_ADJ = 16
     const val SIZE_PCT = 75
     const val GAP_ADJ = 4
-    const val MAX_W_PCT = 40
+    const val MAX_W_PCT = 30
     const val EDGE_MARGIN = 24
     const val MAX_CARD_W = 310
     const val MAX_CARD_H = 160
@@ -130,7 +130,15 @@ object Defaults {
 }
 
 object Prefs {
-    private fun sp(c: Context) = c.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)
+    // Une seule instance gardée en mémoire : plus de recherche dans le système à chaque lecture de réglage
+    @Volatile private var cached: android.content.SharedPreferences? = null
+    private fun sp(c: Context): android.content.SharedPreferences =
+        cached ?: c.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE).also { cached = it }
+
+    /** Migrations ponctuelles des réglages (une seule fois par installation). */
+    fun migrate(c: Context) {
+        if (!bool(c, "mw30_applied", false)) { putInt(c, "max_w_pct", 30); putBool(c, "mw30_applied", true) }
+    }
     fun bool(c: Context, k: String, d: Boolean = true) = sp(c).getBoolean(k, d)
     fun putBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
     fun int(c: Context, k: String, d: Int) = sp(c).getInt(k, d)
@@ -142,11 +150,15 @@ object Prefs {
     fun reset(c: Context, keys: List<String>) = sp(c).edit().apply { keys.forEach { remove(it) } }.apply()
     val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape", "glow", "c_glow", "h_adj", "dynamic_color", "spin_art", "burnin", "media_collapse", "adj_x", "adj_y", "bounce", "anim_style", "reduce_anim", "idle_shape", "fx_level", "press_fx", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")
     val PALETTE = listOf(0xFF000000, 0xFF1C1C1E, 0xFFFFFFFF, 0xFFD71921, 0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFF9F0A).map { it.toInt() }
+    private var orderRaw: String? = null
+    private var orderVal: List<Integration> = emptyList()
     fun order(c: Context): List<Integration> {
-        val saved = (sp(c).getString("order", "") ?: "").split(",")
-            .mapNotNull { runCatching { Integration.valueOf(it) }.getOrNull() }
+        val raw = sp(c).getString("order", "") ?: ""
+        // Résultat mémorisé tant que l'ordre enregistré ne change pas (appelé à chaque rendu de l'île)
+        if (raw == orderRaw) return orderVal
+        val saved = raw.split(",").mapNotNull { runCatching { Integration.valueOf(it) }.getOrNull() }
         // Les nouvelles intégrations arrivent en tête (appels et messages d'abord), puis l'ordre choisi est respecté
-        return Integration.values().filter { it !in saved } + saved
+        return (Integration.values().filter { it !in saved } + saved).also { orderRaw = raw; orderVal = it }
     }
     fun setOrder(c: Context, l: List<Integration>) =
         sp(c).edit().putString("order", l.joinToString(",") { it.name }).apply()

@@ -35,6 +35,7 @@ class IslandService : Service() {
         else startForeground(1, n)
 
         instance = this
+        Prefs.migrate(this)
         buildOverlay(resync = false)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { IslandBus.flow.collect { overlay?.handle(it) } }
         watchers = Watchers(this).also { it.start() }

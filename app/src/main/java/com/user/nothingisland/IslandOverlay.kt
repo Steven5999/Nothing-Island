@@ -106,7 +106,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         const val BATTERY = 8; const val LOCK = 9; const val UPDATE = 10; const val WIFI = 11; const val HEADPHONES = 12
         const val BLUETOOTH = 13; const val PLANE = 14; const val HOTSPOT = 15; const val SHIELD = 16; const val MOON = 17
         const val SUN = 18; const val CONTRAST = 19; const val ROTATE = 20; const val BELL = 21; const val USB = 22
-        const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26
+        const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26; const val NAV = 27
 
         /** Icône de la capsule pour chaque événement. */
         fun forEvent(e: IslandEvent): Int = when (e) {
@@ -288,6 +288,12 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawRoundRect(w * .36f, h * .22f, w * .64f, h * .78f, w * .06f, w * .06f, strokeP)
                 c.drawLine(w * .22f, h * .38f, w * .22f, h * .62f, strokeP); c.drawLine(w * .78f, h * .38f, w * .78f, h * .62f, strokeP)
                 c.drawLine(w * .10f, h * .44f, w * .10f, h * .56f, strokeP); c.drawLine(w * .90f, h * .44f, w * .90f, h * .56f, strokeP)
+            }
+            NAV -> {
+                // Flèche de guidage (pointe vers le haut, creusée à la base)
+                path.moveTo(w * .50f, h * .14f); path.lineTo(w * .78f, h * .82f); path.lineTo(w * .50f, h * .64f)
+                path.lineTo(w * .22f, h * .82f); path.close()
+                c.drawPath(path, paint)
             }
             PHONE -> {
                 strokeP.strokeWidth = w * .22f
@@ -1017,7 +1023,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val sw = screenW()
         val cx = sw / 2 + baseX()
         val room = 2 * (minOf(cx, sw - cx) - edgePx)
-        val pct = if (maxWPct < 100) sw * maxWPct / 100 else Int.MAX_VALUE
+        // Le réglage « Largeur » (len_adj) élargit aussi le plafond : sinon, dès que l'île a du contenu,
+        // elle est déjà au plafond (% max) et le curseur ne change plus rien.
+        val extra = dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
+        val pct = if (maxWPct < 100) sw * maxWPct / 100 + extra else Int.MAX_VALUE
         return maxOf(minOf(room, pct), gapW + dp(24))
     }
 
@@ -1118,6 +1127,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
                 val prev = live[it.integration]
                 live[it.integration] = it
+                // Mise à jour identique à ce qui est déjà affiché (la navigation en envoie en continu) : rien à redessiner
+                if (!s.force && prev != null && ttl == 0L && sameVisual(prev, it)) return
                 // Appel entrant : la carte s'ouvre toute seule (une fois par état : entrant, puis en cours)
                 val cd = it.card
                 if (cd != null && cd.autoOpen && it.integration != suppressedKey && (prev == null || prev.card?.label != cd.label)) {
@@ -1142,6 +1153,17 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (current == null) render()
             }
         }
+    }
+
+    private fun sameVisual(a: LiveItem, b: LiveItem): Boolean {
+        if (a.integration == Integration.MEDIA || a.integration != b.integration) return false
+        if (a.title != b.title || a.subtitle != b.subtitle || a.progress != b.progress || a.art !== b.art) return false
+        if (a.actions.size != b.actions.size || a.actions.indices.any { i -> a.actions[i].label != b.actions[i].label }) return false
+        val x = a.card; val y = b.card
+        if (x == null || y == null) return x == null && y == null
+        return x.big == y.big && x.label == y.label && x.sub == y.sub && x.compact == y.compact && x.body == y.body &&
+            x.icon == y.icon && x.fill == y.fill && x.level == y.level && x.stats == y.stats && x.ring == y.ring &&
+            x.buttons.size == y.buttons.size && x.buttons.indices.all { i -> x.buttons[i].label == y.buttons[i].label }
     }
 
     private fun next() {
@@ -1486,7 +1508,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         exitingCard = true
         cancelRootAnim()
         animator?.cancel()
-        val fade = if (reduceAnim()) 0L else fxDur(150)
+        val fade = if (reduceAnim()) 0L else fxDur(90)
         if (fade > 0L) content.animate().setStartDelay(0).alpha(0f).setDuration(fade).setInterpolator(Motion.STD).start()
         else content.alpha = 0f
         h.removeCallbacks(finishExit)
@@ -1511,7 +1533,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         params.y = fromY
         if (attached) runCatching { wm.updateViewLayout(root, params) }
         morphFromCard = true
-        animateWindowY(fromY, toY, animMs() * 13 / 10, Motion.EXIT)
+        animateWindowY(fromY, toY, animMs(), Motion.EXIT)
         render()                         // la capsule se resserre depuis la taille de la carte
         morphFromCard = false
     }

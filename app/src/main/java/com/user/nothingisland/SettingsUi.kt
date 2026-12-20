@@ -453,7 +453,7 @@ fun SizePositionScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
-                    PrefSlider("Largeur max d'Island", "max_w_pct", Defaults.MAX_W_PCT, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max d'Island", "max_w_pct", Defaults.MAX_W_PCT, 20, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
                     PrefSlider("Marge d'écran", "edge_margin", Defaults.EDGE_MARGIN, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it; IslandService.overlay?.showLimits() }
                     PrefSlider("Largeur max de la carte", "max_card_w", Defaults.MAX_CARD_W, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
                     PrefSlider("Hauteur max de la carte", "max_card_h", Defaults.MAX_CARD_H, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }

@@ -34,10 +34,12 @@ class IslandNotificationListener : NotificationListenerService() {
         runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
         ctrls.forEach { it.unregisterCallback(cb) }
         ctrls = emptyList()
+        keyInt.clear(); lastSig.clear()
         instance = null
     }
 
     fun resync() {
+        lastSig.clear()
         runCatching { setControllers(msm?.getActiveSessions(cn).orEmpty()) }
         runCatching { activeNotifications?.forEach { handle(it, false) } }
     }
@@ -91,6 +93,9 @@ class IslandNotificationListener : NotificationListenerService() {
     }
 
     private val sportPkgs = listOf("strava", "runkeeper", "nike", "garmin", "fitbit", "apps.fitness", "shealth", "runtastic", "adidas.running", "komoot")
+    /** Distance dans un texte de guidage : « 250 m », « 1,2 km », « 0.5 mi »… */
+    private val distRe = Regex("""\d+(?:[.,]\d+)?\s?(?:km|m|mi|ft|yd)\b""", RegexOption.IGNORE_CASE)
+    private val navPkgs = setOf("com.google.android.apps.maps", "com.waze")
     private val deliveryPkgs = listOf("ubercab", "mtakso", "taxify", "deliveroo", "doordash", "lyft", "justeat", "heetch", "grofers", "glovo")
 
     private fun integrationFor(sbn: StatusBarNotification): Integration? {
@@ -101,7 +106,7 @@ class IslandNotificationListener : NotificationListenerService() {
         return when {
             n.category == Notification.CATEGORY_CALL -> Integration.CALLS
             "gravl" in pkg || (ongoing && sportPkgs.any { it in pkg }) -> Integration.GRAVL
-            pkg == "com.google.android.apps.maps" && ongoing -> Integration.NAVIGATION
+            ongoing && pkg in navPkgs -> Integration.NAVIGATION
             ("deskclock" in pkg || pkg.endsWith(".clock")) && ongoing -> Integration.CLOCK
             "recorder" in pkg && ongoing -> Integration.VOICE
             pkg == "com.google.android.googlequicksearchbox" && ongoing -> Integration.SPORTS
@@ -115,10 +120,31 @@ class IslandNotificationListener : NotificationListenerService() {
         }
     }
 
+    /** Quelle intégration chaque notification affichée alimente (pour fermer l'île dès que la notification disparaît ou change de nature). */
+    private val keyInt = HashMap<String, Integration>()
+    /** Dernier contenu envoyé par intégration à mise à jour continue : on n'émet rien si rien n'a changé. */
+    private val lastSig = HashMap<Integration, String>()
+    private val labels = HashMap<String, String>()
+    private val streaming = setOf(Integration.NAVIGATION, Integration.PROGRESS, Integration.CLOCK, Integration.GRAVL, Integration.DELIVERY)
+
+    private fun clearInt(i: Integration) { lastSig.remove(i); IslandBus.emit(Signal.Clear(i)) }
+
     private fun handle(sbn: StatusBarNotification, removed: Boolean) {
         if (sbn.packageName == packageName) return
-        val i = integrationFor(sbn) ?: return
-        if (removed) { IslandBus.emit(Signal.Clear(i)); return }
+        if (removed) {
+            // On se fie à ce qui était affiché pour cette notification, pas à ses drapeaux au moment du retrait
+            val i = keyInt.remove(sbn.key) ?: integrationFor(sbn) ?: return
+            clearInt(i); return
+        }
+        val i = integrationFor(sbn)
+        val before = keyInt[sbn.key]
+        if (i == null) {
+            // La notification a changé de nature (ex. fin de guidage : Maps la remplace par une notification non permanente)
+            if (before != null) { keyInt.remove(sbn.key); if (keyInt.values.none { it == before }) clearInt(before) }
+            return
+        }
+        if (before != null && before != i && keyInt.values.count { it == before } <= 1) clearInt(before)
+        keyInt[sbn.key] = i
         // Au (re)démarrage du service, on ne ressort pas d'anciens messages ou rappels
         if ((i == Integration.MESSAGES || i == Integration.REMINDERS) && System.currentTimeMillis() - sbn.postTime > 15_000) return
         val n = sbn.notification
@@ -128,7 +154,7 @@ class IslandNotificationListener : NotificationListenerService() {
         val max = ex.getInt(Notification.EXTRA_PROGRESS_MAX)
         val p = ex.getInt(Notification.EXTRA_PROGRESS)
         val pct = if (max > 0 && !ex.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) p * 100 / max else null
-        val app = appLabel(sbn.packageName).uppercase()
+        val app = labels.getOrPut(sbn.packageName) { appLabel(sbn.packageName).uppercase() }
         // Appel : boutons Répondre / Refuser repris de la notification
         val acts = if (i == Integration.CALLS) n.actions.orEmpty().take(2).mapNotNull { a ->
             a.title?.toString()?.takeIf { it.isNotBlank() }?.let { t -> LiveAction(t.uppercase()) { runCatching { a.actionIntent?.send() } } }
@@ -146,6 +172,22 @@ class IslandNotificationListener : NotificationListenerService() {
                 CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
             Integration.DELIVERY ->
                 CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
+            Integration.NAVIGATION -> {
+                // Maps et Waze n'ont pas le même format : on rassemble tous les champs texte de la notification
+                val sub2 = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+                val info = ex.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()
+                val big2 = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+                val lines = listOfNotNull(text, big2, sub2, info).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                val dist = distRe.find(title)?.value ?: distRe.find(text.orEmpty())?.value
+                CardData(
+                    big = title.take(34),
+                    label = if ("waze" in sbn.packageName) "WAZE" else "GOOGLE MAPS",
+                    sub = lines.firstOrNull(),
+                    icon = GlyphView.NAV,
+                    compact = (dist ?: title).take(12),
+                    body = lines.drop(1).joinToString(" · ").ifEmpty { null },
+                )
+            }
             Integration.CLOCK, Integration.GRAVL ->
                 CardData(text ?: title, title, null, GlyphView.HOURGLASS, compact = text ?: title.take(10))
             Integration.PROGRESS ->
@@ -155,6 +197,11 @@ class IslandNotificationListener : NotificationListenerService() {
         }
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
         val ttl = when (i) { Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L; else -> 0L }
+        if (i in streaming) {
+            val sig = "$title|$sub|$pct|${card.big}|${card.body}|${card.compact}"
+            if (lastSig[i] == sig) return
+            lastSig[i] = sig
+        }
         IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), sub, pct, ttlMs = ttl, actions = acts,
             open = { runCatching { n.contentIntent?.send() } }, card = card)))
     }
