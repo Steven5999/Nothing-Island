@@ -2,6 +2,7 @@ package com.user.nothingisland
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -86,11 +87,11 @@ fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = Butto
 
 @Composable
 fun NavRow(title: String, desc: String, icon: ImageVector, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+    Modifier.fillMaxWidth().bounceClick(onClick).padding(vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = NWhite)
+        Icon(icon, null, tint = NRed)
     }
     Spacer(Modifier.width(12.dp))
     TitleDesc(title, desc, Modifier.weight(1f))
@@ -158,23 +159,22 @@ fun PrefSlider(
     NumberSlider(label, v, min, max, unit, step, { set(it) }, resetLabel, { set(def) }, minusIcon, plusIcon)
 }
 
-/** Sélecteur segmenté (Aucun / Normal / Élevé / Max…). */
+/** Sélecteur segmenté : la pastille rouge glisse (avec un léger rebond) vers l'option choisie. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val ctx = LocalContext.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF1A1A1A)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { i, s ->
-            Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
-                    .background(if (i == selected) NRed else Color.Transparent)
-                    .clickable { if (i != selected) { Haptics.pulse(ctx, "app"); onSelect(i) } }
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(s, fontFamily = dotFont(), fontSize = 13.sp, maxLines = 1, color = if (i == selected) Color.White else NGray)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF1A1A1A)).padding(4.dp)) {
+        val seg = maxWidth / options.size
+        val off by animateDpAsState(seg * selected, spring(dampingRatio = 0.72f, stiffness = 450f), label = "seg")
+        Box(Modifier.offset(x = off).width(seg).height(46.dp).clip(RoundedCornerShape(20.dp)).background(NRed))
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, s ->
+                val c by animateColorAsState(if (i == selected) Color.White else NGray, tween(200), label = "segC")
+                Box(
+                    Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(20.dp))
+                        .bounceClick { if (i != selected) { Haptics.pulse(ctx, "app"); onSelect(i) } },
+                    contentAlignment = Alignment.Center,
+                ) { Text(s, fontFamily = dotFont(), fontSize = 13.sp, maxLines = 1, color = c) }
             }
         }
     }
@@ -197,7 +197,7 @@ fun PrefToggle(title: String, desc: String, key: String, def: Boolean, tick: Int
     var v by remember(tick) { mutableStateOf(Prefs.bool(ctx, key, def)) }
     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         TitleDesc(title, desc, Modifier.weight(1f))
-        NSwitch(v) { v = it; Prefs.putBool(ctx, key, it); onValue(it); Haptics.pulse(ctx, "app"); IslandService.overlay?.applyStyle() }
+        NSwitch(v) { v = it; Prefs.putBool(ctx, key, it); onValue(it); IslandService.overlay?.applyStyle() }
     }
 }
 
@@ -403,15 +403,16 @@ fun SizePositionScreen(onBack: () -> Unit) {
             Hint("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si l'île est décalée.")
             SectionTitle("Limites (anti-débordement)")
             LimitsPreview(mw, edge, cardW, cardH)
-            Hint("Zones rouges : marge d'écran. Pointillés : largeur max. Noir : île (contenu long) et carte, aux tailles limites.")
+            Hint("Zones rouges : marge d'écran. Pointillés : largeur max. Noir : île (contenu long) et carte, aux tailles limites. Le même visuel s'affiche en vrai sur ton écran, sur l'île, quand tu bouges un curseur.")
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
-                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it }
-                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it }
-                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it }
-                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it }
-                    Spacer(Modifier.height(8.dp))
+                    PrefSlider("Largeur max de l'île", "max_w_pct", 100, 40, 100, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { mw = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Marge d'écran", "edge_margin", 24, 4, 64, " dp", resetLabel = "Réinitialiser", tick = tick) { edge = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Largeur max de la carte", "max_card_w", 372, 240, 480, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { cardW = it; IslandService.overlay?.showLimits() }
+                    PrefSlider("Hauteur max de la carte", "max_card_h", 600, 160, 600, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { cardH = it; IslandService.overlay?.showLimits() }
+                    DotDivider()
+                    PrefToggle("Visuel sur l'île", "Affiche les limites directement sur ton écran, à la place réelle de l'île. Sinon, seulement quand tu règles un curseur.", "limits_live", false, tick) { IslandService.overlay?.showLimits() }
                 }
             }
             Hint("L'île et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. La position est aussi bornée pour rester dans l'écran.")

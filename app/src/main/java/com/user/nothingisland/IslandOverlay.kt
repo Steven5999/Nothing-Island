@@ -41,6 +41,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -154,6 +155,18 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
 /** Liquide qui monte avec une surface ondulée (carte de charge). */
 class LiquidView(ctx: Context) : View(ctx) {
     var fill = -1f
+    private var fillAnim: ValueAnimator? = null
+
+    /** Fait monter / descendre le niveau en douceur au lieu de sauter. */
+    fun fillTo(target: Float, animate: Boolean) {
+        fillAnim?.cancel(); fillAnim = null
+        if (!animate || target <= 0f) { fill = target; invalidate(); return }
+        fillAnim = ValueAnimator.ofFloat(fill.coerceAtLeast(0f), target).apply {
+            duration = 900; interpolator = DecelerateInterpolator(1.8f)
+            addUpdateListener { fill = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
     var color = Color.RED
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -186,7 +199,7 @@ class LiquidView(ctx: Context) : View(ctx) {
         c.drawPath(path, paint)
     }
 
-    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; fillAnim?.cancel(); fillAnim = null; super.onDetachedFromWindow() }
 }
 
 /** Barre de progression ondulée (style Material expressif) avec curseur, qui accepte le glissé pour chercher. */
@@ -207,13 +220,19 @@ class WaveView(ctx: Context) : View(ctx) {
     private var anim: ValueAnimator? = null
 
     private fun updateAnim() {
-        if (playing && isAttachedToWindow) {
-            if (anim == null) anim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 1400; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-                addUpdateListener { phase = it.animatedValue as Float; amp += (2.4f * d - amp) * 0.08f; invalidate() }
-                start()
+        if (!isAttachedToWindow) { anim?.cancel(); anim = null; amp = 0f; return }
+        // En pause, l'animation continue jusqu'à ce que l'onde soit redevenue plate (pas de coupure sèche)
+        if (anim == null && (playing || amp > 0f)) anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener {
+                phase = it.animatedValue as Float
+                amp += ((if (playing) 2.4f * d else 0f) - amp) * 0.08f
+                if (!playing && amp < 0.05f * d) { amp = 0f; anim?.cancel(); anim = null }
+                invalidate()
             }
-        } else { anim?.cancel(); anim = null; amp = 0f; invalidate() }
+            start()
+        }
+        invalidate()
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); updateAnim() }
@@ -221,7 +240,7 @@ class WaveView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val cy = h / 2f
-        val r = 5f * d
+        val r = (if (dragging) 7.5f else 5f) * d
         val px = (w * fraction.coerceIn(0f, 1f)).coerceIn(r, w - r)
         line.strokeWidth = 2.5f * d
         line.color = (color and 0x00FFFFFF) or (0x55 shl 24)
@@ -244,8 +263,8 @@ class WaveView(ctx: Context) : View(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { dragging = true; parent?.requestDisallowInterceptTouchEvent(true); fraction = (e.x / width).coerceIn(0f, 1f); invalidate() }
             MotionEvent.ACTION_MOVE -> if (dragging) { fraction = (e.x / width).coerceIn(0f, 1f); invalidate() }
-            MotionEvent.ACTION_UP -> { if (dragging) onSeek?.invoke(fraction); dragging = false }
-            MotionEvent.ACTION_CANCEL -> dragging = false
+            MotionEvent.ACTION_UP -> { if (dragging) onSeek?.invoke(fraction); dragging = false; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { dragging = false; invalidate() }
         }
         return true
     }
@@ -263,6 +282,48 @@ class ReticleView(ctx: Context) : View(ctx) {
         val ri = r * 0.78f
         p.style = Paint.Style.FILL; p.color = 0xFFE53935.toInt(); c.drawCircle(cx, cy, ri, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.5f; p.color = Color.WHITE; c.drawCircle(cx, cy, ri, p)
+    }
+}
+
+/**
+ * Visuel des limites max, dessiné directement sur l'écran, à l'emplacement réel de l'île :
+ * bandes rouges = marge d'écran, pointillés blancs = île à sa largeur max, pointillés rouges = carte à sa taille max.
+ */
+class LimitsGuideView(ctx: Context) : View(ctx) {
+    var cx = 0f; var islandTop = 0f; var islandH = 0f; var islandW = 0f
+    var cardTop = 0f; var cardW = 0f; var cardH = 0f
+    var edge = 0f; var corner = 0f
+    var islandLabel = ""; var cardLabel = ""
+    var accent = 0xFFD71921.toInt()
+    private val d = resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.dot(ctx); textSize = 11f * d }
+    private val dash = android.graphics.DashPathEffect(floatArrayOf(8f * d, 6f * d), 0f)
+    private val r = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val bottom = cardTop + cardH
+        // Marge d'écran
+        fill.color = (accent and 0x00FFFFFF) or (0x40 shl 24)
+        c.drawRect(0f, 0f, edge, bottom, fill)
+        c.drawRect(w - edge, 0f, w, bottom, fill)
+        line.pathEffect = dash; line.strokeWidth = 1.5f * d
+        // Carte à sa taille max
+        r.set(cx - cardW / 2f, cardTop, cx + cardW / 2f, bottom)
+        val cr = minOf(corner, cardH / 2f, cardW / 2f)
+        fill.color = 0x14FFFFFF; c.drawRoundRect(r, cr, cr, fill)
+        line.color = accent; c.drawRoundRect(r, cr, cr, line)
+        txt.color = accent; txt.textAlign = Paint.Align.LEFT
+        c.drawText(cardLabel, r.left + 14f * d, r.bottom - 12f * d, txt)
+        // Île à sa largeur max
+        r.set(cx - islandW / 2f, islandTop, cx + islandW / 2f, islandTop + islandH)
+        val ir = minOf(corner, islandH / 2f)
+        fill.color = 0x33FFFFFF; c.drawRoundRect(r, ir, ir, fill)
+        line.color = Color.WHITE; c.drawRoundRect(r, ir, ir, line)
+        txt.color = Color.WHITE; txt.textAlign = Paint.Align.CENTER
+        c.drawText(islandLabel, cx, r.bottom + 16f * d, txt)
     }
 }
 
@@ -391,6 +452,14 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var autoY = 0    // position Y du haut de l'île
 
     private val live = LinkedHashMap<Integration, LiveItem>()
+    // Tests (bouton ▶ des onglets APPS / ÉVÉN.) : un seul à la fois, toujours visible, courte durée
+    private val testKeys = mutableSetOf<Integration>()
+    private var pinned: Integration? = null
+    private val testTtlMs = 6000L
+    private var targetW = 0
+    private var targetH = 0
+    private var limitsView: LimitsGuideView? = null
+    private val hideLimitsRun = Runnable { hideLimits() }
     private val queue = ArrayDeque<Signal.Event>()
     private var current: Signal.Event? = null
     private var expanded = false
@@ -440,7 +509,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     @Volatile private var guideOn = false
 
     /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
-    fun setGuide(on: Boolean) { guideOn = on; h.post { applyStyle() } }
+    fun setGuide(on: Boolean) { guideOn = on; h.post { applyStyle(); if (on) showLimits(4000) else hideLimits() } }
     private lateinit var gd: GestureDetector
     private val root = object : FrameLayout(ctx) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -573,6 +642,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cardPanel.addView(liquid, FrameLayout.LayoutParams(mp, mp))
         cardPanel.addView(cardContent, FrameLayout.LayoutParams(mp, wc))
         below.addView(cardPanel, LinearLayout.LayoutParams(mp, wc))
+        listOf(prevBtn, playBtn, nextBtn, cPower).forEach { addPress(it) }
         cPower.setOnClickListener { cardItem?.card?.action?.invoke(); keepExpanded() }
         cSlider.onSeek = { f -> cardItem?.card?.onLevel?.invoke(f); keepExpanded() }
         prevBtn.setOnClickListener { mediaItem?.controls?.prev?.invoke(); keepExpanded() }
@@ -668,6 +738,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         ring.requestLayout()
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
+        updateLimits()
     }
 
     fun attach() {
@@ -699,10 +770,72 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             .isSuccess
     }
 
-    private fun applyOffsets() {
+    /** Décalage horizontal de l'île par rapport au centre de l'écran (hors secousse). */
+    private fun baseX(): Int {
         val lim = (screenW() / 2 - dp(24)).coerceAtLeast(0)
-        params.x = (autoX + dp(Prefs.int(ctx, "adj_x", 0))).coerceIn(-lim, lim)
-        params.y = maxOf(0, autoY + dp(Prefs.int(ctx, "adj_y", 0)))
+        return (autoX + dp(Prefs.int(ctx, "adj_x", 0))).coerceIn(-lim, lim)
+    }
+    private fun baseY() = maxOf(0, autoY + dp(Prefs.int(ctx, "adj_y", 0)))
+
+    private fun applyOffsets() {
+        params.x = baseX()
+        params.y = baseY()
+    }
+
+    /**
+     * Largeur max réelle de l'île : on respecte la marge d'écran des DEUX côtés
+     * (l'île est centrée sur la caméra, pas forcément sur l'écran) et le % max choisi.
+     */
+    private fun maxIslandW(): Int {
+        val sw = screenW()
+        val cx = sw / 2 + baseX()
+        val room = 2 * (minOf(cx, sw - cx) - edgePx)
+        val pct = if (maxWPct < 100) sw * maxWPct / 100 else Int.MAX_VALUE
+        return maxOf(minOf(room, pct), gapW + dp(24))
+    }
+
+    // ───────── Visuel des limites (directement sur l'île) ─────────
+    fun showLimits(ms: Long = 3500) {
+        h.post {
+            if (!attached) return@post
+            if (limitsView == null) {
+                val v = LimitsGuideView(ctx)
+                val lp = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT,
+                )
+                lp.gravity = Gravity.TOP or Gravity.START
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                if (runCatching { wm.addView(v, lp) }.isSuccess) limitsView = v else return@post
+            }
+            updateLimits()
+            h.removeCallbacks(hideLimitsRun)
+            if (!Prefs.bool(ctx, "limits_live", false)) h.postDelayed(hideLimitsRun, ms)
+        }
+    }
+
+    fun hideLimits() {
+        h.removeCallbacks(hideLimitsRun)
+        limitsView?.let { v -> runCatching { wm.removeView(v) } }
+        limitsView = null
+    }
+
+    private fun updateLimits() {
+        val v = limitsView ?: return
+        val sw = screenW().toFloat()
+        val iw = maxIslandW()
+        val cw = minOf(iw, cardWPx)
+        v.cx = sw / 2f + baseX()
+        v.islandTop = baseY().toFloat(); v.islandH = topH.toFloat(); v.islandW = iw.toFloat()
+        v.cardTop = cardTop().toFloat(); v.cardW = cw.toFloat(); v.cardH = cardHPx.toFloat()
+        v.edge = edgePx.toFloat(); v.corner = cornerPx; v.accent = accent
+        v.islandLabel = "ÎLE MAX " + (iw / d).toInt() + " dp" + if (maxWPct < 100) " · $maxWPct %" else ""
+        v.cardLabel = "CARTE MAX " + (cw / d).toInt() + " × " + (cardHPx / d).toInt() + " dp"
+        v.invalidate()
     }
 
     fun reposition() {
@@ -712,6 +845,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     fun detach() {
         runCatching { dispMgr.unregisterDisplayListener(dispListener) }
+        hideLimits()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
         runCatching { wm.removeView(root) }
@@ -723,20 +857,42 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         when (s) {
             is Signal.Event -> {
                 if (!s.force && (!Prefs.bool(ctx, "events_master") || !Prefs.eventOn(ctx, s.type))) return
+                if (s.force) {
+                    // Test : remplace tout de suite ce qui est affiché au lieu de s'empiler derrière
+                    h.removeCallbacks(endEvent); queue.clear(); current = null
+                    suppressedKey = null; expanded = false; h.removeCallbacks(collapse)
+                }
                 queue.addLast(s)
                 if (current == null) next()
             }
             is Signal.Live -> {
                 val it = s.item
                 if (!s.force && (!Prefs.bool(ctx, "integrations_master") || !Prefs.integrationOn(ctx, it.integration))) return
+                var ttl = it.ttlMs
+                if (s.force) {
+                    // Test : on retire le test précédent, on prend la place, et ça disparaît vite
+                    testKeys.filter { k -> k != it.integration }.forEach { k -> live.remove(k) }
+                    testKeys.clear(); testKeys.add(it.integration)
+                    pinned = it.integration
+                    h.removeCallbacks(endEvent); queue.clear(); current = null
+                    suppressedKey = null; expanded = false; h.removeCallbacks(collapse)
+                    ttl = if (ttl > 0) minOf(ttl, testTtlMs) else testTtlMs
+                }
                 live[it.integration] = it
-                if (it.ttlMs > 0) h.postDelayed({
-                    if (live[it.integration] === it) { live.remove(it.integration); if (suppressedKey == it.integration) suppressedKey = null; render() }
-                }, it.ttlMs)
+                if (ttl > 0) h.postDelayed({
+                    if (live[it.integration] === it) {
+                        live.remove(it.integration); testKeys.remove(it.integration)
+                        if (pinned == it.integration) pinned = null
+                        if (suppressedKey == it.integration) suppressedKey = null
+                        if (live.isEmpty()) expanded = false
+                        render()
+                    }
+                }, ttl)
                 if (current == null) render()
             }
             is Signal.Clear -> {
-                live.remove(s.integration)
+                live.remove(s.integration); testKeys.remove(s.integration)
+                if (pinned == s.integration) pinned = null
                 if (suppressedKey == s.integration) suppressedKey = null
                 if (live.isEmpty()) expanded = false
                 if (current == null) render()
@@ -753,6 +909,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
 
     private fun topLive(): LiveItem? {
+        pinned?.let { p -> live[p]?.let { return it } }
         val order = Prefs.order(ctx)
         return live.values.filter { Prefs.integrationOn(ctx, it.integration) }.minByOrNull { order.indexOf(it.integration) }
     }
@@ -772,7 +929,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val wasIdle = idleMode
         idleMode = nowIdle
         val key: Any? = ev ?: item?.integration
-        if (!nowIdle && key != lastKey) pendingIn = true
+        var swap = false
+        if (!nowIdle && key != lastKey) {
+            // Déjà visible (autre notification) : on glisse d'un contenu à l'autre ; sinon, apparition complète
+            if (!wasIdle && !inCard && root.visibility == View.VISIBLE && root.alpha > 0.05f) swap = true else pendingIn = true
+        }
         lastKey = key
         val closing = nowIdle && !wasIdle && root.visibility == View.VISIBLE
 
@@ -782,6 +943,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         show()
         scheduleDim()
         resize(closing)
+        if (swap) { Haptics.pulse(ctx, "open"); swapFx(); appearFx() }
     }
 
     private fun clearContent() {
@@ -794,10 +956,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cardPanel.visibility = View.GONE; cardItem = null; liquid.setRunning(false); capIcon.visibility = View.GONE
         if (inCard) leaveCardState()
         below.visibility = View.GONE
+        breathe(false); countAnim?.cancel(); countAnim = null; bigTarget = ""
         resetContentFx()
     }
 
     private fun resetContentFx() {
+        content.animate().cancel(); leftBox.animate().cancel(); rightBox.animate().cancel()
         content.alpha = 1f; leftBox.translationX = 0f; rightBox.translationX = 0f
     }
 
@@ -869,7 +1033,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         var showCard = false
         val isMedia = item?.integration == Integration.MEDIA
         val cd = item?.card
-        val cap = (dp(64) * scale.coerceAtLeast(0.85f)).toInt()
+        val mediaWasShown = mediaPanel.visibility == View.VISIBLE
+        val cardWasShown = cardPanel.visibility == View.VISIBLE
+        (dot.background as GradientDrawable).setColor(tone(ev?.type))
+        val cap = textCap()
         titleTv.maxWidth = cap; subTv.maxWidth = cap
         titleTv.visibility = View.VISIBLE
         artIv.visibility = View.GONE
@@ -887,7 +1054,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         } else if (item != null && isMedia) {
             val art = item.art
             if (art != null) {
-                if (art !== lastArt) { lastArt = art; artIv.setImageBitmap(art); cardArt.setImageBitmap(art); artDom = dominant(art) }
+                if (art !== lastArt) {
+                    val firstArt = lastArt == null
+                    lastArt = art; artIv.setImageBitmap(art); cardArt.setImageBitmap(art); artDom = dominant(art)
+                    if (!firstArt || mediaWasShown) { popIn(cardArt); popIn(artIv) }
+                }
             } else { lastArt = null; artDom = 0; cardArt.setImageDrawable(null) }
             val light = if (artDom != 0 && Prefs.bool(ctx, "dynamic_color", true)) ColorUtils.blendARGB(artDom, Color.WHITE, 0.6f) else accent
             eq.color = light; wave.color = light
@@ -895,10 +1066,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             if (expanded) {
                 showMedia = true
                 titleTv.visibility = View.GONE
+                val trackChanged = mediaWasShown && mTitle.text.isNotEmpty() && mTitle.text.toString() != item.title
                 mTitle.text = item.title
                 mArtist.text = item.subtitle ?: ""
+                if (trackChanged) slideIn(mTitle, mArtist)
                 mArtist.visibility = if (item.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
-                (playBtn.getChildAt(0) as GlyphView).let { it.kind = if (item.playing) GlyphView.PAUSE else GlyphView.PLAY; it.invalidate() }
+                (playBtn.getChildAt(0) as GlyphView).let {
+                    val k = if (item.playing) GlyphView.PAUSE else GlyphView.PLAY
+                    if (it.kind != k) { it.kind = k; it.invalidate(); if (mediaWasShown) popIn(playBtn, 0.75f, false) }
+                }
                 wave.playing = item.playing
             } else {
                 setSub(null)
@@ -911,7 +1087,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             dot.visibility = View.GONE
             if (expanded) {
                 showCard = true
-                cBig.text = cd.big
+                setBig(cd.big, !cardWasShown)
                 cLabel.text = cd.label ?: ""; cLabel.setTextColor(accent)
                 cLabel.visibility = if (cd.label.isNullOrBlank()) View.GONE else View.VISIBLE
                 cSub.text = cd.sub ?: ""
@@ -924,7 +1100,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
                 cSlider.fraction = cd.level.coerceAtLeast(0f); cSlider.color = accent; cSlider.playing = cd.level >= 0f
-                liquid.fill = cd.fill; liquid.color = accent; liquid.setRunning(cd.fill >= 0f)
+                liquid.color = accent; liquid.setRunning(cd.fill >= 0f)
+                if (!cardWasShown) liquid.fill = 0f
+                liquid.fillTo(cd.fill, !reduceAnim())
             } else {
                 capIcon.kind = cd.icon; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 titleTv.visibility = View.GONE
@@ -942,6 +1120,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                         text = a.label; typeface = font; textSize = 13f; setTextColor(Color.WHITE)
                         gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(8))
                         background = GradientDrawable().apply { setColor(0xFF1F1F1F.toInt()); cornerRadius = dp(18).toFloat() }
+                        addPress(this)
                         setOnClickListener { a.run() }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) })
                 }
@@ -952,6 +1131,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         actionsRow.visibility = if (showActions) View.VISIBLE else View.GONE
         mediaPanel.visibility = if (showMedia) View.VISIBLE else View.GONE
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
+        if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHead, wave, timesRow, ctrlRow))
+        if (showCard && !cardWasShown) staggerIn(listOf(cRow, cSlider))
+        if (!showCard) { bigTarget = ""; countAnim?.cancel(); countAnim = null }
+        breathe(ev == null && item != null && dot.visibility == View.VISIBLE)
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
         if (showMedia) updateMediaProgress() else h.removeCallbacks(ticker)
         setBg(targetBg(), true)
@@ -1015,12 +1198,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         suppressedKey = key
         expanded = false
         h.removeCallbacks(collapse)
+        nudge(-dp(8))
         render()
     }
 
     /** Swipe vers le bas : ressort la notification si elle est encore active. */
     private fun swipeDown() {
-        val key = suppressedKey ?: return
+        val key = suppressedKey ?: run { if (root.visibility == View.VISIBLE) nudge(dp(6)); return }
         suppressedKey = null
         val stillThere = key === current || (key is Integration && live.containsKey(key))
         if (stillThere) { Haptics.pulse(ctx, "gesture"); render() }
@@ -1038,6 +1222,120 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun animMs(): Long {
         val ms = Prefs.int(ctx, "anim_ms", 380)
         return (if (reduceAnim()) ms * 0.6f else ms.toFloat()).toLong()
+    }
+
+    // ───────── Micro-animations ─────────
+    private var breatheAnim: ValueAnimator? = null
+    private var countAnim: ValueAnimator? = null
+    private var bigTarget = ""
+
+    /** Durée d'une micro-animation, qui suit le réglage « Durée de l'animation ». */
+    private fun fxDur(base: Long): Long = (base * animMs() / 380f).toLong().coerceAtLeast(80L)
+
+    /** Couleur du point : l'accent pour une activation, gris pour une désactivation. */
+    private fun tone(t: IslandEvent?): Int = if (t != null && t.name.endsWith("_OFF")) 0xFFB0B0B0.toInt() else accent
+
+    /** Bouton qui s'enfonce au toucher puis rebondit. */
+    private fun addPress(v: View) {
+        v.setOnTouchListener { view, e ->
+            if (pressFx && !reduceAnim()) when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate().setStartDelay(0).scaleX(0.86f).scaleY(0.86f)
+                    .setDuration(80).setInterpolator(DecelerateInterpolator()).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().setStartDelay(0).scaleX(1f).scaleY(1f)
+                    .setDuration(300).setInterpolator(OvershootInterpolator(3f)).start()
+            }
+            false
+        }
+    }
+
+    /** Apparition « pop » d'une vue (pochette, bouton lecture/pause). */
+    private fun popIn(v: View, from: Float = 0.85f, fade: Boolean = true) {
+        if (reduceAnim()) return
+        v.animate().cancel()
+        v.scaleX = from; v.scaleY = from
+        if (fade) v.alpha = 0f
+        v.animate().setStartDelay(0).scaleX(1f).scaleY(1f).alpha(1f)
+            .setDuration(fxDur(320)).setInterpolator(OvershootInterpolator(2f)).start()
+    }
+
+    /** Un texte qui change (nouveau titre) glisse légèrement depuis le bas. */
+    private fun slideIn(vararg vs: View) {
+        if (reduceAnim()) return
+        vs.forEachIndexed { i, v ->
+            v.animate().cancel()
+            v.alpha = 0f; v.translationY = dp(8).toFloat()
+            v.animate().setStartDelay(i * 40L).alpha(1f).translationY(0f)
+                .setDuration(fxDur(260)).setInterpolator(DecelerateInterpolator()).start()
+        }
+    }
+
+    /** Les éléments d'une carte entrent l'un après l'autre. */
+    private fun staggerIn(vs: List<View>) {
+        vs.forEach { it.animate().cancel() }
+        if (reduceAnim()) { vs.forEach { it.alpha = 1f; it.translationY = 0f }; return }
+        vs.forEachIndexed { i, v ->
+            v.alpha = 0f; v.translationY = dp(14).toFloat()
+            v.animate().setStartDelay(fxDur(140) + i * 50L).alpha(1f).translationY(0f)
+                .setDuration(fxDur(340)).setInterpolator(DecelerateInterpolator(1.6f)).start()
+        }
+    }
+
+    /** Passage d'une notification à une autre : le contenu glisse et se fond sans repasser par le noir. */
+    private fun swapFx() {
+        if (reduceAnim()) return
+        val d = fxDur(280)
+        content.animate().cancel(); leftBox.animate().cancel(); rightBox.animate().cancel()
+        content.alpha = 0f
+        leftBox.translationX = -dp(10).toFloat(); rightBox.translationX = dp(10).toFloat()
+        content.animate().setStartDelay(d / 6).alpha(1f).setDuration(d).start()
+        leftBox.animate().setStartDelay(0).translationX(0f).setDuration(d).setInterpolator(DecelerateInterpolator()).start()
+        rightBox.animate().setStartDelay(0).translationX(0f).setDuration(d).setInterpolator(DecelerateInterpolator()).start()
+    }
+
+    /** Le point « respire » tant qu'une activité en direct est affichée. */
+    private fun breathe(on: Boolean) {
+        if (on && !reduceAnim() && fxLevel > 0) {
+            if (breatheAnim == null) breatheAnim = ValueAnimator.ofFloat(1f, 0.35f).apply {
+                duration = 1100; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener { dot.alpha = it.animatedValue as Float }
+                start()
+            }
+        } else { breatheAnim?.cancel(); breatheAnim = null; dot.alpha = 1f }
+    }
+
+    /** Les pourcentages de la carte comptent de 0 à la valeur à l'ouverture. */
+    private fun setBig(text: String, animate: Boolean) {
+        if (text == bigTarget) return
+        bigTarget = text
+        countAnim?.cancel(); countAnim = null
+        val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)
+        if (!animate || m == null || reduceAnim()) { cBig.text = text; return }
+        val n = m.groupValues[1].toInt(); val rest = m.groupValues[2]
+        cBig.text = "0$rest"
+        countAnim = ValueAnimator.ofInt(0, n).apply {
+            duration = fxDur(800); interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { cBig.text = "${it.animatedValue}$rest" }
+            start()
+        }
+    }
+
+    /** Petit rebond vertical (glisser vers le haut / le bas). */
+    private fun nudge(dy: Int) {
+        if (reduceAnim()) return
+        pill.animate().cancel()
+        pill.animate().setStartDelay(0).translationY(dy.toFloat()).setDuration(90).setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                pill.animate().setStartDelay(0).translationY(0f).setDuration(340).setInterpolator(OvershootInterpolator(3f)).start()
+            }.start()
+    }
+
+    /** Célébration (mise à jour de l'appli) : pop, lueur qui tourne, double éclat. */
+    private fun celebrate() {
+        pop()
+        glow.radius = bg.cornerRadius; glow.rebuild(); glow.setRunning(true)
+        h.postDelayed({ flash(true) }, 650)
+        h.postDelayed({ glow.setRunning(idleMode && Prefs.bool(ctx, "glow", false)) }, 2600)
     }
 
     /** Interpolateur d'expansion : « fruit » = ressort (rebond réglable), « robot » = mécanique, sans rebond. */
@@ -1092,9 +1390,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             actionsRow.measure(unspec, unspec)
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
-        val maxW = minOf(sw - 2 * edgePx, if (maxWPct < 100) sw * maxWPct / 100 else Int.MAX_VALUE)
+        val maxW = maxIslandW()
         if (inCard) tw = minOf(maxW, cardWPx) else tw += dp(Prefs.int(ctx, "len_adj", 0))
         tw = maxOf(minOf(tw, maxW), gapW + dp(if (idleMode) 16 else 24))
+        tw = minOf(tw, maxW)
+        if (!idleMode && !inCard) fitText(tw)
         var th = if (inCard) 0 else topH
         if (!idleMode && below.visibility == View.VISIBLE) {
             below.measure(View.MeasureSpec.makeMeasureSpec(tw, View.MeasureSpec.EXACTLY), unspec)
@@ -1112,6 +1412,32 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
+    private fun textCap() = (dp(64) * scale.coerceAtLeast(0.85f)).toInt()
+
+    /** Le texte ne déborde jamais de l'île : s'il y a moins de place que prévu, il est tronqué (…). */
+    private fun fitText(tw: Int) {
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val cap = textCap()
+        titleTv.maxWidth = cap; subTv.maxWidth = cap
+        leftBox.measure(unspec, unspec); rightBox.measure(unspec, unspec)
+        val avail = ((tw - gapW) / 2).coerceAtLeast(0)
+        if (titleTv.visibility == View.VISIBLE) {
+            val over = leftBox.measuredWidth - titleTv.measuredWidth
+            titleTv.maxWidth = minOf(cap, avail - over).coerceAtLeast(dp(12))
+        }
+        if (subTv.visibility == View.VISIBLE) {
+            val over = rightBox.measuredWidth - subTv.measuredWidth
+            subTv.maxWidth = minOf(cap, avail - over).coerceAtLeast(dp(12))
+        }
+    }
+
+    /** Facteur d'agrandissement (pop) borné pour ne jamais dépasser les tailles max. */
+    private fun safeScale(want: Float): Float {
+        var s = minOf(want, maxIslandW().toFloat() / targetW.coerceAtLeast(1))
+        if (inCard) s = minOf(s, cardHPx.toFloat() / targetH.coerceAtLeast(1))
+        return s.coerceAtLeast(1f)
+    }
+
     /** Petits effets d'accent à l'apparition : pulsation du point, halo, secousse si alerte. */
     private fun appearFx() {
         if (reduceAnim() || fxLevel == 0) return
@@ -1124,12 +1450,14 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         flash(strong)
         if (strong) pop()
         if (current?.type == IslandEvent.LOW_BATTERY) shake()
+        if (current?.type == IslandEvent.APP_UPDATED) celebrate()
     }
 
     /** Petit « pop » élastique de la capsule à l'apparition (effets intenses). */
     private fun pop() {
         pill.animate().cancel()
-        pill.animate().setStartDelay(120).setInterpolator(DecelerateInterpolator()).scaleX(1.05f).scaleY(1.05f).setDuration(120).withEndAction {
+        val sc = safeScale(1.05f)
+        pill.animate().setStartDelay(120).setInterpolator(DecelerateInterpolator()).scaleX(sc).scaleY(sc).setDuration(120).withEndAction {
             pill.animate().setStartDelay(0).setInterpolator(android.view.animation.OvershootInterpolator(2.2f))
                 .scaleX(1f).scaleY(1f).setDuration(320).start()
         }.start()
@@ -1151,7 +1479,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             duration = 800; startDelay = 120; interpolator = DecelerateInterpolator()
             addUpdateListener {
                 val a = it.animatedValue as Float
-                bg.setStroke(dp(if (strong) 3 else 2), (accent and 0x00FFFFFF) or ((a * (if (strong) 255 else 200)).toInt() shl 24))
+                bg.setStroke(dp(if (strong) 3 else 2), (tone(current?.type) and 0x00FFFFFF) or ((a * (if (strong) 255 else 200)).toInt() shl 24))
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { bg.setStroke(0, 0) }
@@ -1163,11 +1491,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun shake() {
         if (!attached) return
         val base = params.x
+        // La secousse ne doit pas pousser l'île dans la marge d'écran
+        val room = (screenW() / 2 - edgePx - Math.abs(base) - targetW / 2).coerceAtLeast(0)
+        val amp = minOf(dp(5), room)
+        if (amp <= 0) return
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 450; startDelay = 250
             addUpdateListener {
                 val t = it.animatedValue as Float
-                params.x = base + (Math.sin(t * Math.PI * 6) * dp(5) * (1f - t)).toInt()
+                params.x = base + (Math.sin(t * Math.PI * 6) * amp * (1f - t)).toInt()
                 runCatching { wm.updateViewLayout(root, params) }
             }
             addListener(object : AnimatorListenerAdapter() {
@@ -1184,6 +1516,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val d = animMs()
         val dur = when (mode) { Mode.IN, Mode.MORPH -> d * 13 / 10; Mode.OUT_IDLE -> d * 8 / 10; Mode.OUT_HIDE -> d * 7 / 10 }
         val startAlpha = content.alpha
+        targetW = tw; targetH = th
         animator?.cancel()
         when (mode) {
             Mode.IN -> { content.alpha = 0f; leftBox.translationX = dp(14).toFloat(); rightBox.translationX = -dp(14).toFloat() }
@@ -1196,8 +1529,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             addUpdateListener {
                 val t = it.animatedValue as Float
                 val raw = (it.currentPlayTime.toFloat() / dur).coerceIn(0f, 1f)
-                lp.width = (fw + (tw - fw) * t).toInt().coerceAtLeast(1)
-                lp.height = (fh + (th - fh) * t).toInt().coerceAtLeast(1)
+                // Le ressort dépasse la cible (rebond) : on plafonne pour ne JAMAIS franchir les tailles max
+                val capW = if (inCard) minOf(maxIslandW(), cardWPx) else maxIslandW()
+                lp.width = (fw + (tw - fw) * t).toInt().coerceIn(1, maxOf(capW, 1))
+                lp.height = (fh + (th - fh) * t).toInt().coerceAtLeast(1).let { hh -> if (inCard) minOf(hh, cardHPx) else hh }
                 bg.cornerRadius = if (idleMode && !inCard && squircle) lp.height * 0.34f else minOf(lp.height / 2f, cornerPx)
                 glow.radius = bg.cornerRadius
                 when (mode) {

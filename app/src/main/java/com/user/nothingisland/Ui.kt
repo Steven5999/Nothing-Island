@@ -12,7 +12,21 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.*
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.unit.Dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,25 +81,50 @@ fun NTheme(content: @Composable () -> Unit) = MaterialTheme(
 )
 
 @Composable
-fun SectionTitle(t: String) = Text(
-    t.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 13.sp, letterSpacing = 1.5.sp,
-    modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 8.dp),
-)
+fun SectionTitle(t: String) = Row(Modifier.padding(start = 8.dp, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(5.dp).clip(CircleShape).background(NRed))
+    Spacer(Modifier.width(8.dp))
+    Text(t.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 13.sp, letterSpacing = 1.5.sp)
+}
+
+/** Carte Nothing : fond noir doux, fin liseré, et entrée en fondu + glissement la première fois qu'elle apparaît. */
+@Composable
+fun NCard(content: @Composable ColumnScope.() -> Unit) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(460, easing = FastOutSlowInEasing)) }
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 28.dp.toPx() }
+            .clip(shape).background(NCard).border(1.dp, NLine, shape)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        content = content,
+    )
+}
+
+/** Point rouge avec onde qui se propage (état « actif »). */
+@Composable
+fun PulseDot(size: Dp = 10.dp, color: Color = NRed, active: Boolean = true) {
+    val t = rememberInfiniteTransition(label = "pulse")
+    val s by t.animateFloat(1f, 2.2f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "s")
+    val a by t.animateFloat(0.55f, 0f, infiniteRepeatable(tween(1500), RepeatMode.Restart), label = "a")
+    Box(Modifier.size(size * 2), contentAlignment = Alignment.Center) {
+        if (active) Box(Modifier.size(size).graphicsLayer { scaleX = s; scaleY = s; alpha = a }.clip(CircleShape).background(color))
+        Box(Modifier.size(size).clip(CircleShape).background(color))
+    }
+}
 
 @Composable
-fun NCard(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NCard).padding(horizontal = 20.dp, vertical = 8.dp),
-    content = content,
-)
-
-@Composable
-fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit) = Switch(
-    checked, onChange,
-    colors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White, checkedTrackColor = NRed, checkedBorderColor = NRed,
-        uncheckedThumbColor = NGray, uncheckedTrackColor = Color(0xFF1E1E1E), uncheckedBorderColor = NLine,
-    ),
-)
+fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    Switch(
+        checked, { Haptics.pulse(ctx, "app"); onChange(it) },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = NRed, checkedBorderColor = NRed,
+            uncheckedThumbColor = NGray, uncheckedTrackColor = Color(0xFF1E1E1E), uncheckedBorderColor = NLine,
+        ),
+    )
+}
 
 @Composable
 fun DotDivider() = Canvas(Modifier.fillMaxWidth().height(3.dp)) {
@@ -93,9 +132,21 @@ fun DotDivider() = Canvas(Modifier.fillMaxWidth().height(3.dp)) {
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 14f)))
 }
 
+/** Clic avec retour tactile : l'élément s'enfonce puis rebondit. */
+@Composable
+fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        if (pressed) 0.9f else 1f,
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "bounce",
+    )
+    return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = onClick)
+}
+
 @Composable
 fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) = Box(
-    Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF1C1C1C)).clickable(onClick = onClick),
+    Modifier.size(44.dp).bounceClick(onClick).clip(CircleShape).background(Color(0xFF1C1C1C)),
     contentAlignment = Alignment.Center,
 ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
 
@@ -111,10 +162,10 @@ fun Screen(title: String, content: LazyListScope.() -> Unit) = LazyColumn(
     contentPadding = PaddingValues(bottom = 24.dp),
 ) {
     item {
-        Row(Modifier.padding(top = 24.dp, start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(12.dp).clip(CircleShape).background(NRed))
-            Spacer(Modifier.width(12.dp))
-            Text(title, fontFamily = dotFont(), fontSize = 34.sp, color = NWhite)
+        Row(Modifier.padding(top = 24.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            PulseDot(6.dp)
+            Spacer(Modifier.width(6.dp))
+            Text(title, fontFamily = dotFont(), fontSize = 40.sp, color = NWhite)
         }
     }
     content()
@@ -165,7 +216,7 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         pt.color = 0xFFD71921.toInt(); cv.drawCircle(62f, 34f, 18f, pt)
         pt.color = 0xFF14263A.toInt(); cv.drawCircle(30f, 96f, 52f, pt)
         IslandBus.emit(Signal.Live(LiveItem(
-            Integration.MEDIA, "Midnight Drive", "Sample artist", ttlMs = 30000,
+            Integration.MEDIA, "Midnight Drive", "Sample artist", ttlMs = 6000,
             actions = listOf(LiveAction("◀◀") {}, LiveAction("❚❚") {}, LiveAction("▶▶") {}),
             art = bmp, controls = MediaControls({}, {}, {}, {}),
             posMs = 84000, durMs = 240000, playing = true, stamp = android.os.SystemClock.elapsedRealtime(),
@@ -180,7 +231,7 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.BOLT, compact = "60 %")
         else -> CardData(i.title.uppercase(), "EXEMPLE", null, GlyphView.DOT, compact = "EXEMPLE")
     }
-    IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 20000, card = card), force = true))
+    IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 6000, card = card), force = true))
 }
 
 // ───────── App ─────────
@@ -191,18 +242,34 @@ fun App() {
     val close = { sub = null }
     Scaffold(containerColor = NBlack, bottomBar = { if (sub == null) BottomBar(tab) { tab = it } }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
-            when (sub) {
-                "pos" -> SizePositionScreen(close)
-                "anim" -> AnimationsScreen(close)
-                "mini" -> MiniCapsuleScreen(close)
-                "vibe" -> VibrationScreen(close)
-                "vis" -> VisibilityScreen(close)
-                "style" -> StyleScreen(close)
-                else -> when (tab) {
-                    0 -> HomeScreen { sub = it }
-                    1 -> IntegrationsScreen()
-                    2 -> EventsScreen()
-                    else -> UpdateScreen()
+            AnimatedContent(
+                targetState = (sub ?: "") to tab,
+                transitionSpec = {
+                    // Ouvrir un sous-écran / changer d'onglet vers la droite : entre par la droite ; retour : par la gauche
+                    val dir = when {
+                        targetState.first.isNotEmpty() && initialState.first.isEmpty() -> 1
+                        targetState.first.isEmpty() && initialState.first.isNotEmpty() -> -1
+                        targetState.second >= initialState.second -> 1
+                        else -> -1
+                    }
+                    (slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { it / 6 * dir } + fadeIn(tween(280, delayMillis = 60))) togetherWith
+                        (slideOutHorizontally(tween(340, easing = FastOutSlowInEasing)) { -it / 10 * dir } + fadeOut(tween(160)))
+                },
+                modifier = Modifier.fillMaxSize(), label = "nav",
+            ) { dest ->
+                when (dest.first) {
+                    "pos" -> SizePositionScreen(close)
+                    "anim" -> AnimationsScreen(close)
+                    "mini" -> MiniCapsuleScreen(close)
+                    "vibe" -> VibrationScreen(close)
+                    "vis" -> VisibilityScreen(close)
+                    "style" -> StyleScreen(close)
+                    else -> when (dest.second) {
+                        0 -> HomeScreen { sub = it }
+                        1 -> IntegrationsScreen()
+                        2 -> EventsScreen()
+                        else -> UpdateScreen()
+                    }
                 }
             }
         }
@@ -211,13 +278,29 @@ fun App() {
 
 @Composable
 fun BottomBar(sel: Int, onSel: (Int) -> Unit) {
-    val items = listOf("ÎLE", "APPS", "ÉVÉN.", "MAJ")
-    Row(Modifier.fillMaxWidth().background(NBlack).navigationBarsPadding().padding(vertical = 10.dp)) {
-        items.forEachIndexed { i, s ->
-            Column(Modifier.weight(1f).clickable { onSel(i) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(if (i == sel) NRed else Color.Transparent))
-                Spacer(Modifier.height(6.dp))
-                Text(s, fontFamily = dotFont(), fontSize = 14.sp, letterSpacing = 1.sp, color = if (i == sel) NWhite else NGray)
+    val ctx = LocalContext.current
+    val items = listOf("ÎLE" to Icons.Rounded.Circle, "APPS" to Icons.Rounded.Apps, "ÉVÉN." to Icons.Rounded.Bolt, "MAJ" to Icons.Rounded.SystemUpdate)
+    val shape = RoundedCornerShape(32.dp)
+    Box(Modifier.fillMaxWidth().background(NBlack).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(66.dp).clip(shape).background(NCard).border(1.dp, NLine, shape).padding(5.dp)) {
+            val seg = maxWidth / items.size
+            // Pastille rouge qui glisse d'un onglet à l'autre
+            val off by animateDpAsState(seg * sel, spring(dampingRatio = 0.72f, stiffness = 420f), label = "tab")
+            Box(Modifier.offset(x = off).width(seg).fillMaxHeight().clip(RoundedCornerShape(26.dp)).background(NRed))
+            Row(Modifier.fillMaxSize()) {
+                items.forEachIndexed { i, (label, icon) ->
+                    val on = i == sel
+                    val c by animateColorAsState(if (on) Color.White else NGray, tween(220), label = "tabC")
+                    val sc by animateFloatAsState(if (on) 1.14f else 1f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "tabS")
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().bounceClick { if (!on) { Haptics.pulse(ctx, "app"); onSel(i) } },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icon, null, tint = c, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = sc; scaleY = sc })
+                        Spacer(Modifier.height(3.dp))
+                        Text(label, fontFamily = dotFont(), fontSize = 11.sp, letterSpacing = 1.sp, color = c, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -251,9 +334,10 @@ fun ColorRow(label: String, key: String, def: Int) {
     Text(label, color = NWhite, modifier = Modifier.padding(top = 8.dp))
     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Prefs.PALETTE.forEach { c ->
-            Box(Modifier.size(30.dp).clip(CircleShape).background(Color(c))
+            val sc by animateFloatAsState(if (c == sel) 1.2f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "col")
+            Box(Modifier.size(32.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(Color(c))
                 .border(if (c == sel) 2.dp else 1.dp, if (c == sel) NWhite else NLine, CircleShape)
-                .clickable { sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
+                .clickable { if (sel != c) Haptics.pulse(ctx, "app"); sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
         }
     }
 }
@@ -268,6 +352,49 @@ fun PermRow(name: String, desc: String, ok: Boolean, onGrant: () -> Unit) = Row(
     else Button(onClick = onGrant, shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White)) {
         Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
+    }
+}
+
+/** Carte d'état : gros statut en police matricielle + bouton power. */
+@Composable
+fun HeroCard(running: Boolean, onToggle: () -> Unit) {
+    val btn by animateColorAsState(if (running) NRed else Color(0xFF1E1E1E), tween(350), label = "heroBtn")
+    val ico by animateColorAsState(if (running) Color.White else NGray, tween(350), label = "heroIco")
+    NCard {
+        Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("STATUT", fontFamily = dotFont(), color = NGray, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PulseDot(6.dp, if (running) NRed else NGray, running)
+                    Spacer(Modifier.width(2.dp))
+                    AnimatedContent(
+                        targetState = running,
+                        transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(220))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(140))) },
+                        label = "status",
+                    ) { on -> Text(if (on) "ACTIF" else "ARRÊTÉ", fontFamily = dotFont(), color = NWhite, fontSize = 36.sp) }
+                }
+                Text(if (running) "L'île est affichée sur ton écran" else "Touche le bouton pour l'afficher", color = NGray, fontSize = 13.sp)
+            }
+            Box(
+                Modifier.size(72.dp).bounceClick(onToggle).clip(CircleShape).background(btn)
+                    .border(1.dp, if (running) NRed else NLine, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PowerSettingsNew, null, tint = ico, modifier = Modifier.size(32.dp)) }
+        }
+    }
+}
+
+/** Raccourci carré (tester, position, animations). */
+@Composable
+fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier.bounceClick(onClick).clip(shape).background(NCard).border(1.dp, NLine, shape).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, null, tint = NRed, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontFamily = dotFont(), color = NWhite, fontSize = 11.sp, letterSpacing = 1.sp, maxLines = 1)
     }
 }
 
@@ -286,27 +413,71 @@ fun HomeScreen(onOpen: (String) -> Unit) {
     val dndOk = remember(tick) { ctx.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted }
     var running by remember(tick) { mutableStateOf(IslandService.running) }
 
+    fun toggle() {
+        Haptics.pulse(ctx, "app")
+        if (!running) {
+            if (!overlayOk && !a11yOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
+            else { IslandControl.start(ctx); running = true }
+        } else { IslandControl.stop(ctx); running = false }
+    }
+
+    // Parcours de configuration : étapes faites / à faire, et la prochaine action
+    val steps = listOf(a11yOk, listenerOk, notifOk, btOk, dndOk)
+    val done = steps.count { it }
+    val next: Pair<String, () -> Unit>? = when {
+        !a11yOk -> "Accessibilité (île au-dessus de la barre d'état)" to { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        !listenerOk -> "Accès aux notifications (média, minuteurs)" to { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        !notifOk -> "Notifications" to { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        !btOk -> "Bluetooth (nom des appareils)" to { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+        !dndOk -> "Ne pas déranger" to { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+        else -> null
+    }
+
     Screen("ÎLE") {
         item {
             Spacer(Modifier.height(20.dp))
+            HeroCard(running) { toggle() }
+            Spacer(Modifier.height(12.dp))
+            IslandPreview(mini = true)
+        }
+        item {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickChip(Icons.Rounded.PlayArrow, "TESTER", Modifier.weight(1f)) { testEvent(ctx, IslandEvent.APP_UPDATED) }
+                QuickChip(Icons.Rounded.OpenWith, "POSITION", Modifier.weight(1f)) { onOpen("pos") }
+                QuickChip(Icons.Rounded.Animation, "ANIMATIONS", Modifier.weight(1f)) { onOpen("anim") }
+            }
+            if (!a11yOk) Hint("Sans le service d'accessibilité, Android impose une notification permanente. Active-le pour la supprimer.")
+        }
+        if (done < steps.size) item {
+            Spacer(Modifier.height(16.dp))
             NCard {
-                Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TitleDesc("Nothing Island", "Affiche l'île dynamique en haut de l'écran", Modifier.weight(1f))
-                    NSwitch(running) { want ->
-                        if (want) {
-                            if (!overlayOk && !a11yOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-                            else {
-                                IslandControl.start(ctx)
-                                running = true
+                Column(Modifier.padding(vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("CONFIGURATION", fontFamily = dotFont(), color = NGray, fontSize = 12.sp, letterSpacing = 1.5.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("$done/${steps.size}", fontFamily = dotFont(), color = NWhite, fontSize = 16.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        steps.forEach { ok ->
+                            val c by animateColorAsState(if (ok) NRed else NLine, tween(300), label = "step")
+                            Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(c))
+                        }
+                    }
+                    next?.let { (label, go) ->
+                        Spacer(Modifier.height(14.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, color = NWhite, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Spacer(Modifier.width(10.dp))
+                            Button(onClick = go, shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White)) {
+                                Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
                             }
-                        } else {
-                            IslandControl.stop(ctx)
-                            running = false
                         }
                     }
                 }
             }
-            if (!a11yOk) Hint("Sans le service d'accessibilité, Android impose une notification permanente. Active-le (Autorisations) pour la supprimer.")
         }
         item {
             SectionTitle("Autorisations")
@@ -347,9 +518,6 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 DotDivider()
                 NavRow("Style et couleurs", "Arrondi, contour, couleurs, musique", Icons.Rounded.Palette) { onOpen("style") }
             }
-            TextButton(onClick = { testEvent(ctx, IslandEvent.APP_UPDATED) }) {
-                Text("TESTER L'ANIMATION", fontFamily = dotFont(), color = NRed, fontSize = 12.sp)
-            }
         }
     }
 }
@@ -385,18 +553,21 @@ fun IntegrationsScreen() {
             NCard {
                 order.forEachIndexed { idx, i ->
                     var on by remember(i) { mutableStateOf(Prefs.integrationOn(ctx, i)) }
+                    val dimA by animateFloatAsState(if (on) 1f else 0.4f, tween(250), label = "dim")
                     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
-                            Icon(i.icon(), null, tint = NWhite)
+                        Box(Modifier.size(44.dp).graphicsLayer { alpha = dimA }.clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+                            Icon(i.icon(), null, tint = if (on) NRed else NWhite)
                         }
                         Spacer(Modifier.width(12.dp))
-                        TitleDesc(i.title, i.desc, Modifier.weight(1f))
+                        TitleDesc(i.title, i.desc, Modifier.weight(1f).graphicsLayer { alpha = dimA })
                         RoundBtn(Icons.Rounded.PlayArrow) { testIntegration(ctx, i) }
                         Spacer(Modifier.width(6.dp))
                         NSwitch(on) { on = it; Prefs.putIntegrationOn(ctx, i, it) }
                         Column {
-                            Icon(Icons.Rounded.KeyboardArrowUp, null, tint = NGray, modifier = Modifier.size(24.dp).clickable { move(idx, -1) })
-                            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = NGray, modifier = Modifier.size(24.dp).clickable { move(idx, 1) })
+                            Icon(Icons.Rounded.KeyboardArrowUp, null, tint = if (idx > 0) NWhite else NLine,
+                                modifier = Modifier.size(32.dp).bounceClick { Haptics.pulse(ctx, "app"); move(idx, -1) })
+                            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = if (idx < order.lastIndex) NWhite else NLine,
+                                modifier = Modifier.size(32.dp).bounceClick { Haptics.pulse(ctx, "app"); move(idx, 1) })
                         }
                     }
                     if (idx < order.lastIndex) DotDivider()
@@ -419,16 +590,10 @@ fun EventsScreen() {
             NCard {
                 Text("Temps d'affichage", color = NWhite, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 Text("Durée pendant laquelle une pastille d'événement reste visible.", color = NGray, fontSize = 13.sp)
-                Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(2, 5, 10, 20, 30).forEach { s ->
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                                .background(if (sec == s) NRed else Color(0xFF1E1E1E))
-                                .clickable { sec = s; Prefs.putInt(ctx, "display_sec", s) }.padding(vertical = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("${s}s", fontFamily = dotFont(), color = Color.White, fontSize = 15.sp) }
-                    }
-                }
+                val secs = listOf(2, 5, 10, 20, 30)
+                Spacer(Modifier.height(14.dp))
+                Segmented(secs.map { "$it s" }, secs.indexOf(sec).coerceAtLeast(0)) { sec = secs[it]; Prefs.putInt(ctx, "display_sec", secs[it]) }
+                Spacer(Modifier.height(14.dp))
             }
         }
         item {
@@ -446,8 +611,9 @@ fun EventsScreen() {
                 val all = IslandEvent.values()
                 all.forEachIndexed { idx, e ->
                     var on by remember(e) { mutableStateOf(Prefs.eventOn(ctx, e)) }
+                    val dimA by animateFloatAsState(if (on) 1f else 0.4f, tween(250), label = "dim")
                     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TitleDesc(e.title, e.desc, Modifier.weight(1f))
+                        TitleDesc(e.title, e.desc, Modifier.weight(1f).graphicsLayer { alpha = dimA })
                         RoundBtn(Icons.Rounded.PlayArrow) { testEvent(ctx, e) }
                         Spacer(Modifier.width(8.dp))
                         NSwitch(on) { on = it; Prefs.putEventOn(ctx, e, it) }
@@ -498,12 +664,16 @@ fun UpdateScreen() {
             SectionTitle("Mise à jour")
             NCard {
                 Column(Modifier.padding(vertical = 14.dp)) {
-                    Text(status, color = NWhite, fontSize = 16.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (busy) { PulseDot(4.dp); Spacer(Modifier.width(6.dp)) }
+                        Text(status, color = NWhite, fontSize = 16.sp)
+                    }
                     release?.let { r ->
                         if (r.notes.isNotBlank()) Text(r.notes.take(400), color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     }
                     if (pct in 0..100) {
-                        LinearProgressIndicator(progress = { pct / 100f }, color = NRed, trackColor = NLine,
+                        val shown by animateFloatAsState(pct / 100f, tween(300), label = "dl")
+                        LinearProgressIndicator(progress = { shown }, color = NRed, trackColor = NLine,
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
