@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
+<<<<<<< HEAD
 import android.animation.ArgbEvaluator
 import android.graphics.Bitmap
 import android.graphics.LinearGradient
@@ -21,6 +22,8 @@ import android.graphics.SweepGradient
 import android.os.SystemClock
 import android.widget.ImageView
 import androidx.core.graphics.ColorUtils
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -32,8 +35,11 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Display
+<<<<<<< HEAD
 import android.view.GestureDetector
 import android.view.MotionEvent
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 import android.view.Surface
 import android.view.Gravity
 import android.view.View
@@ -56,6 +62,7 @@ object Fonts {
     }
 }
 
+<<<<<<< HEAD
 /** Lueur qui voyage autour de la capsule (style "Travelling glow"). */
 class GlowView(ctx: Context) : View(ctx) {
     var color = 0xFFD71921.toInt()
@@ -255,6 +262,12 @@ class WaveView(ctx: Context) : View(ctx) {
 private class Spring(private val decay: Double = 6.5) : android.view.animation.Interpolator {
     override fun getInterpolation(t: Float): Float =
         if (t >= 1f) 1f else 1f - Math.exp(-decay * t).toFloat() * Math.cos(2.0 * Math.PI * 1.25 * t).toFloat()
+=======
+/** Ressort amorti : léger dépassement puis stabilisation (effet "île" iOS). */
+private class Spring : android.view.animation.Interpolator {
+    override fun getInterpolation(t: Float): Float =
+        if (t >= 1f) 1f else 1f - Math.exp(-6.5 * t).toFloat() * Math.cos(2.0 * Math.PI * 1.25 * t).toFloat()
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 }
 
 /** Petit égaliseur animé (4 barres) affiché à droite quand de la musique joue. */
@@ -314,6 +327,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val dispMgr = ctx.getSystemService(DisplayManager::class.java)
     private fun screenW() = wm.currentWindowMetrics.bounds.width()
     private fun hiddenByOrientation() = landscape && Prefs.bool(ctx, "hide_landscape", true)
+<<<<<<< HEAD
 
     // Visibilité : par application (via le service d'accessibilité) et sur l'écran de verrouillage
     @Volatile private var fgPkg: String? = null
@@ -334,6 +348,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             if (now != userHidden) { userHidden = now; render() }
         }
     }
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     private val dispListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -397,7 +413,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val topRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
     private val below = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+<<<<<<< HEAD
         setPadding(0, 0, 0, 0)
+=======
+        setPadding(dp(18), 0, dp(18), dp(12))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     }
     private val content = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val pill = FrameLayout(ctx).apply {
@@ -406,6 +426,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val ring = View(ctx).apply {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), 0xFF00E5FF.toInt()) }
     }
+<<<<<<< HEAD
     private lateinit var gd: GestureDetector
     private val root = object : FrameLayout(ctx) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -497,13 +518,24 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             }
         })
         root.setPadding(dp(12), 0, dp(12), dp(8))
+=======
+    private val root = FrameLayout(ctx)
+
+    private val endEvent = Runnable { current = null; next() }
+    private val collapse = Runnable { expanded = false; render() }
+
+    init {
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         detectCutout()
         computeGeometry()
         val mp = ViewGroup.LayoutParams.MATCH_PARENT
         val wc = ViewGroup.LayoutParams.WRAP_CONTENT
 
+<<<<<<< HEAD
         leftBox.addView(artIv, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) })
         leftBox.addView(capIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(6) })
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         leftBox.addView(dot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(8) })
         leftBox.addView(titleTv)
         rightBox.addView(subTv)
@@ -512,6 +544,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         topRow.addView(gap, LinearLayout.LayoutParams(gapW, topH))
         topRow.addView(rightBox, LinearLayout.LayoutParams(0, topH, 1f))
 
+<<<<<<< HEAD
         below.addView(bar, LinearLayout.LayoutParams(mp, dp(3)).apply { marginStart = dp(18); marginEnd = dp(18) })
         below.addView(actionsRow, LinearLayout.LayoutParams(wc, wc).apply { topMargin = dp(8); bottomMargin = dp(12) })
         mediaText.addView(mTitle, LinearLayout.LayoutParams(mp, wc))
@@ -552,6 +585,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         content.addView(below, LinearLayout.LayoutParams(mp, wc))
         pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
         pill.addView(glow, FrameLayout.LayoutParams(mp, mp))
+=======
+        below.addView(bar, LinearLayout.LayoutParams(mp, dp(3)))
+        below.addView(actionsRow, LinearLayout.LayoutParams(wc, wc).apply { topMargin = dp(8) })
+        content.addView(topRow, LinearLayout.LayoutParams(mp, topH))
+        content.addView(below, LinearLayout.LayoutParams(mp, wc))
+        pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         pill.addView(ring, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.addView(pill, FrameLayout.LayoutParams(gapW + dp(40), topH))
         bg.cornerRadius = topH / 2f
@@ -560,12 +600,20 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
         pill.setOnClickListener {
             val item = topLive()
+<<<<<<< HEAD
             if (current != null || item == null || item.integration == suppressedKey) return@setOnClickListener
             Haptics.pulse(ctx, "gesture")
             if (item.actions.isNotEmpty() || item.card != null) {
                 expanded = !expanded
                 h.removeCallbacks(collapse)
                 if (expanded) h.postDelayed(collapse, 10000)
+=======
+            if (current != null || item == null) return@setOnClickListener
+            if (item.actions.isNotEmpty()) {
+                expanded = !expanded
+                h.removeCallbacks(collapse)
+                if (expanded) h.postDelayed(collapse, 7000)
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
                 render()
             } else item.open?.invoke()
         }
@@ -591,7 +639,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val ch = baseCh.coerceIn(dp(8), dp(30))
         camD = cw + dp(4)
         gapW = cw + dp(6 + Prefs.int(ctx, "gap_adj", 4))
+<<<<<<< HEAD
         topH = maxOf((dp(32) * scale).toInt() + dp(Prefs.int(ctx, "h_adj", 0)), ch + dp(4))
+=======
+        topH = maxOf((dp(32) * scale).toInt(), ch + dp(4))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         autoX = (baseCx - screenW() / 2f).toInt()
         autoY = (baseCy - topH / 2f).toInt()
     }
@@ -610,6 +662,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
         eq.color = accent
+<<<<<<< HEAD
         glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
@@ -619,6 +672,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (artIv.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = artSz; it.height = artSz }
         userBg = Prefs.int(ctx, "c_bg", Color.BLACK)
         setBg(targetBg(), false)
+=======
+        bg.setColor(Prefs.int(ctx, "c_bg", Color.BLACK))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         bg.setStroke(dp(Prefs.int(ctx, "outline_w", 0)), Prefs.int(ctx, "c_outline", Color.WHITE))
         (leftBox.layoutParams as? LinearLayout.LayoutParams)?.height = topH
         (rightBox.layoutParams as? LinearLayout.LayoutParams)?.height = topH
@@ -693,13 +749,20 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (!s.force && (!Prefs.bool(ctx, "integrations_master") || !Prefs.integrationOn(ctx, it.integration))) return
                 live[it.integration] = it
                 if (it.ttlMs > 0) h.postDelayed({
+<<<<<<< HEAD
                     if (live[it.integration] === it) { live.remove(it.integration); if (suppressedKey == it.integration) suppressedKey = null; render() }
+=======
+                    if (live[it.integration] === it) { live.remove(it.integration); render() }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
                 }, it.ttlMs)
                 if (current == null) render()
             }
             is Signal.Clear -> {
                 live.remove(s.integration)
+<<<<<<< HEAD
                 if (suppressedKey == s.integration) suppressedKey = null
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
                 if (live.isEmpty()) expanded = false
                 if (current == null) render()
             }
@@ -721,6 +784,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     // ───────── Rendu ─────────
     private fun render() {
+<<<<<<< HEAD
         if (hiddenByUser()) { hide(); return }
         var ev = current
         var item = if (ev == null) topLive() else null
@@ -731,6 +795,14 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val wantCard = !nowIdle && expanded && item != null && (item.integration == Integration.MEDIA || item.card != null)
         if (wantCard && !inCard) enterCard() else if (!wantCard && inCard) { exitCard(); return }
 
+=======
+        if (hiddenByOrientation()) { hide(); return }
+        val ev = current
+        val item = if (ev == null) topLive() else null
+        val nowIdle = ev == null && item == null
+        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !Prefs.bool(ctx, "center_guide", true)) { hide(); return }
+
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         val wasIdle = idleMode
         idleMode = nowIdle
         val key: Any? = ev ?: item?.integration
@@ -738,15 +810,21 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         lastKey = key
         val closing = nowIdle && !wasIdle && root.visibility == View.VISIBLE
 
+<<<<<<< HEAD
         if (nowIdle) { setBg(userBg, true); if (!closing) clearContent() } else fillContent(ev, item)
         glow.setRunning(nowIdle && Prefs.bool(ctx, "glow", false))
         glow.radius = bg.cornerRadius
         show()
         scheduleDim()
+=======
+        if (nowIdle) { if (!closing) clearContent() } else fillContent(ev, item)
+        show()
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         resize(closing)
     }
 
     private fun clearContent() {
+<<<<<<< HEAD
         titleTv.text = ""; setSub(null); titleTv.visibility = View.VISIBLE
         dot.visibility = View.GONE
         artIv.visibility = View.GONE; updateSpin(false)
@@ -756,6 +834,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cardPanel.visibility = View.GONE; cardItem = null; liquid.setRunning(false); capIcon.visibility = View.GONE
         if (inCard) leaveCardState()
         below.visibility = View.GONE
+=======
+        titleTv.text = ""; setSub(null)
+        dot.visibility = View.GONE
+        eq.visibility = View.GONE; eq.stop()
+        bar.visibility = View.GONE; actionsRow.visibility = View.GONE; below.visibility = View.GONE
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         resetContentFx()
     }
 
@@ -763,6 +847,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         content.alpha = 1f; leftBox.translationX = 0f; rightBox.translationX = 0f
     }
 
+<<<<<<< HEAD
     private fun keepExpanded() {
         h.removeCallbacks(collapse)
         h.postDelayed(collapse, 10000)
@@ -895,6 +980,27 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         } else if (item != null) {
             titleTv.text = item.title
             setSub(item.subtitle)
+=======
+    private fun fillContent(ev: Signal.Event?, item: LiveItem?) {
+        var showBar = false
+        var showActions = false
+        val isMedia = item?.integration == Integration.MEDIA
+        val compactMedia = isMedia && !expanded
+        val cap = (dp(if (isMedia && expanded) 110 else 64) * scale.coerceAtLeast(0.85f)).toInt()
+        titleTv.maxWidth = cap; subTv.maxWidth = cap
+        dot.visibility = if (compactMedia) View.GONE else View.VISIBLE
+        eq.visibility = View.GONE
+        if (ev != null) {
+            titleTv.text = ev.type.label
+            setSub(ev.detail ?: ev.type.detail)
+        } else if (item != null) {
+            if (compactMedia) {
+                titleTv.text = "♪"; setSub(null)
+                eq.visibility = View.VISIBLE; eq.start()
+            } else {
+                titleTv.text = item.title; setSub(item.subtitle)
+            }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             if (item.progress != null) { bar.setProgress(item.progress, true); showBar = true }
             actionsRow.removeAllViews()
             if (expanded && item.actions.isNotEmpty()) {
@@ -912,6 +1018,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (eq.visibility != View.VISIBLE) eq.stop()
         bar.visibility = if (showBar) View.VISIBLE else View.GONE
         actionsRow.visibility = if (showActions) View.VISIBLE else View.GONE
+<<<<<<< HEAD
         mediaPanel.visibility = if (showMedia) View.VISIBLE else View.GONE
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
@@ -986,6 +1093,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         suppressedKey = null
         val stillThere = key === current || (key is Integration && live.containsKey(key))
         if (stillThere) { Haptics.pulse(ctx, "gesture"); render() }
+=======
+        below.visibility = if (showBar || showActions) View.VISIBLE else View.GONE
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     }
 
     private fun setSub(t: String?) {
@@ -993,6 +1103,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         subTv.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE
     }
 
+<<<<<<< HEAD
     private fun reduceAnim() = Prefs.bool(ctx, "reduce_anim", false)
     private fun animMs(): Long {
         val ms = Prefs.int(ctx, "anim_ms", 380)
@@ -1008,6 +1119,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             else -> Spring(when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 })
         }
     }
+=======
+    private fun animMs() = Prefs.int(ctx, "anim_ms", 380).toLong()
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 
     /** Apparition : la pilule repart de la caméra puis s'ouvre en ressort. */
     private fun show() {
@@ -1016,7 +1130,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (root.visibility != View.VISIBLE || root.alpha < 0.05f) {
             animator?.cancel()
             val lp = pill.layoutParams
+<<<<<<< HEAD
             if (inCard) { lp.width = smallW(); lp.height = smallH() } else { lp.width = gapW; lp.height = (topH * 0.55f).toInt() }
+=======
+            lp.width = gapW; lp.height = (topH * 0.55f).toInt()
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             pill.layoutParams = lp
             content.alpha = 0f
             pendingIn = true
@@ -1029,13 +1147,20 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun hide() {
         if (root.visibility != View.VISIBLE) return
         lastKey = null
+<<<<<<< HEAD
         glow.setRunning(false)
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         root.animate().cancel()
         animateTo(gapW, (topH * 0.55f).toInt(), Mode.OUT_HIDE)
         val d = animMs()
         root.animate().alpha(0f).setStartDelay(d * 4 / 10).setDuration(d * 4 / 10).withEndAction {
             root.animate().setStartDelay(0)
+<<<<<<< HEAD
             if (hiddenByUser() || (current == null && topLive() == null)) { root.visibility = View.INVISIBLE; clearContent() }
+=======
+            if (hiddenByOrientation() || (current == null && topLive() == null)) { root.visibility = View.INVISIBLE; clearContent() }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         }.start()
     }
 
@@ -1051,9 +1176,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             actionsRow.measure(unspec, unspec)
             tw = maxOf(tw, actionsRow.measuredWidth + dp(36))
         }
+<<<<<<< HEAD
         if (inCard) tw = minOf(sw - dp(48), dp(372)) else tw += dp(Prefs.int(ctx, "len_adj", 0))
         tw = maxOf(minOf(tw, sw - dp(48)), gapW + dp(if (idleMode) 16 else 24))
         var th = if (inCard) 0 else topH
+=======
+        tw += dp(Prefs.int(ctx, "len_adj", 0))
+        tw = maxOf(minOf(tw, sw - dp(24)), gapW + dp(if (idleMode) 16 else 24))
+        var th = topH
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         if (!idleMode && below.visibility == View.VISIBLE) {
             below.measure(View.MeasureSpec.makeMeasureSpec(tw, View.MeasureSpec.EXACTLY), unspec)
             th += below.measuredHeight
@@ -1064,14 +1195,20 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             else -> Mode.MORPH
         }
         pendingIn = false
+<<<<<<< HEAD
         if (mode == Mode.IN || mode == Mode.OUT_IDLE) Haptics.pulse(ctx, "open")
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         animateTo(tw, th, mode, if (closing) { { clearContent() } } else null)
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
     /** Petits effets d'accent à l'apparition : pulsation du point, halo, secousse si alerte. */
     private fun appearFx() {
+<<<<<<< HEAD
         if (reduceAnim()) return
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         dot.animate().cancel()
         dot.animate().setStartDelay(220).scaleX(1.9f).scaleY(1.9f).setDuration(160).withEndAction {
             dot.animate().setStartDelay(0).scaleX(1f).scaleY(1f).setDuration(280).start()
@@ -1127,15 +1264,23 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = dur
+<<<<<<< HEAD
             interpolator = if (mode == Mode.IN || mode == Mode.MORPH) expandInterp() else PathInterpolator(0.4f, 0f, 0.2f, 1f)
+=======
+            interpolator = if (mode == Mode.IN || mode == Mode.MORPH) Spring() else PathInterpolator(0.4f, 0f, 0.2f, 1f)
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             addUpdateListener {
                 val t = it.animatedValue as Float
                 val raw = (it.currentPlayTime.toFloat() / dur).coerceIn(0f, 1f)
                 lp.width = (fw + (tw - fw) * t).toInt().coerceAtLeast(1)
                 lp.height = (fh + (th - fh) * t).toInt().coerceAtLeast(1)
+<<<<<<< HEAD
                 bg.cornerRadius = if (idleMode && !inCard && Prefs.int(ctx, "idle_shape", 0) == 1) lp.height * 0.34f
                 else minOf(lp.height / 2f, dp(Prefs.int(ctx, "corner_dp", 34)).toFloat())
                 glow.radius = bg.cornerRadius
+=======
+                bg.cornerRadius = minOf(lp.height / 2f, dp(Prefs.int(ctx, "corner_dp", 26)).toFloat())
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
                 when (mode) {
                     Mode.IN -> {
                         val p = ((raw - 0.25f) / 0.5f).coerceIn(0f, 1f)

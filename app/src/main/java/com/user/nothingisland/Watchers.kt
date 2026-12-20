@@ -93,6 +93,7 @@ class Watchers(private val ctx: Context) {
                         listOf(20, 10, 5).forEach { t -> if (lastLevel > t && lvl <= t) emit(IslandEvent.LOW_BATTERY, "$lvl %") }
                     }
                     if (lastPlugged != null && lastPlugged != plugged && plugged) {
+<<<<<<< HEAD
                         run {
                             val volts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000f
                             val temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f
@@ -105,6 +106,9 @@ class Watchers(private val ctx: Context) {
                             IslandBus.emit(Signal.Live(LiveItem(Integration.CHARGING, "$lvl %", "EN CHARGE", ttlMs = 7000,
                                 card = CardData("$lvl %", "EN CHARGE", null, GlyphView.BOLT, compact = "$lvl %", stats = stats, fill = lvl / 100f))))
                         }
+=======
+                        IslandBus.emit(Signal.Live(LiveItem(Integration.CHARGING, "$lvl %", "EN CHARGE", progress = lvl, ttlMs = 4000)))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
                     }
                     lastPlugged = plugged
                     lastLevel = lvl
@@ -190,16 +194,22 @@ class Watchers(private val ctx: Context) {
 
     private fun torchItem(cam: CameraManager, id: String): LiveItem {
         val acts = mutableListOf(LiveAction("ÉTEINDRE") { runCatching { cam.setTorchMode(id, false) } })
+<<<<<<< HEAD
         var maxLvl = 1
         var curLvl = 1
         if (Build.VERSION.SDK_INT >= 33) {
             maxLvl = cam.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
             curLvl = runCatching { cam.getTorchStrengthLevel(id) }.getOrDefault(maxLvl)
+=======
+        if (Build.VERSION.SDK_INT >= 33) {
+            val maxLvl = cam.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             if (maxLvl > 1) acts += LiveAction("LUMINOSITÉ") {
                 torchLevel = (torchLevel % 4) + 1
                 runCatching { cam.turnOnTorchWithStrengthLevel(id, maxOf(1, maxLvl * torchLevel / 4)) }
             }
         }
+<<<<<<< HEAD
         val max = maxLvl
         val card = CardData(
             "LAMPE TORCHE", if (max > 1) "${curLvl * 100 / max} % INTENSITÉ" else "ALLUMÉE", null, GlyphView.POWER,
@@ -209,6 +219,9 @@ class Watchers(private val ctx: Context) {
             action = { runCatching { cam.setTorchMode(id, false) } },
         )
         return LiveItem(Integration.FLASHLIGHT, "LAMPE TORCHE", "ALLUMÉE", actions = acts, card = card)
+=======
+        return LiveItem(Integration.FLASHLIGHT, "LAMPE TORCHE", "ALLUMÉE", actions = acts)
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     }
 
     fun stop() { undo.forEach { runCatching { it() } }; undo.clear() }

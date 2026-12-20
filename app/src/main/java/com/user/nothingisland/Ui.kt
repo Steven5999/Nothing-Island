@@ -158,6 +158,7 @@ fun testEvent(ctx: Context, e: IslandEvent) =
     whenIslandReady(ctx) { IslandBus.emit(Signal.Event(e, null, force = true)) }
 
 fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
+<<<<<<< HEAD
     if (i == Integration.MEDIA) {
         val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(bmp)
@@ -182,12 +183,19 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         else -> CardData(i.title.uppercase(), "EXEMPLE", null, GlyphView.DOT, compact = "EXEMPLE")
     }
     IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 20000, card = card), force = true))
+=======
+    val acts = if (i == Integration.MEDIA || i == Integration.FLASHLIGHT)
+        listOf(LiveAction("◀◀") {}, LiveAction("❚❚") {}, LiveAction("▶▶") {}) else emptyList()
+    val p = if (i == Integration.PROGRESS || i == Integration.NAVIGATION || i == Integration.CHARGING) 60 else null
+    IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", p, ttlMs = 6000, actions = acts), force = true))
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 }
 
 // ───────── App ─────────
 @Composable
 fun App() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+<<<<<<< HEAD
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     val close = { sub = null }
     Scaffold(containerColor = NBlack, bottomBar = { if (sub == null) BottomBar(tab) { tab = it } }) { pad ->
@@ -206,6 +214,11 @@ fun App() {
                     else -> UpdateScreen()
                 }
             }
+=======
+    Scaffold(containerColor = NBlack, bottomBar = { BottomBar(tab) { tab = it } }) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            when (tab) { 0 -> HomeScreen(); 1 -> IntegrationsScreen(); 2 -> EventsScreen(); else -> UpdateScreen() }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         }
     }
 }
@@ -236,6 +249,7 @@ fun StyleSlider(label: String, key: String, def: Int, min: Int, max: Int, suffix
 }
 
 @Composable
+<<<<<<< HEAD
 fun PrefSwitch(title: String, desc: String, key: String, def: Boolean) {
     val ctx = LocalContext.current
     var v by remember { mutableStateOf(Prefs.bool(ctx, key, def)) }
@@ -246,6 +260,8 @@ fun PrefSwitch(title: String, desc: String, key: String, def: Boolean) {
 }
 
 @Composable
+=======
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 fun ColorRow(label: String, key: String, def: Int) {
     val ctx = LocalContext.current
     var sel by remember { mutableIntStateOf(Prefs.int(ctx, key, def)) }
@@ -273,7 +289,11 @@ fun PermRow(name: String, desc: String, ok: Boolean, onGrant: () -> Unit) = Row(
 }
 
 @Composable
+<<<<<<< HEAD
 fun HomeScreen(onOpen: (String) -> Unit) {
+=======
+fun HomeScreen() {
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
@@ -286,6 +306,11 @@ fun HomeScreen(onOpen: (String) -> Unit) {
     val notifOk = remember(tick) { ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }
     val dndOk = remember(tick) { ctx.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted }
     var running by remember(tick) { mutableStateOf(IslandService.running) }
+<<<<<<< HEAD
+=======
+    var x by remember { mutableFloatStateOf(Prefs.int(ctx, "adj_x", 0).toFloat()) }
+    var y by remember { mutableFloatStateOf(Prefs.int(ctx, "adj_y", 0).toFloat()) }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
 
     Screen("ÎLE") {
         item {
@@ -335,6 +360,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
             }
         }
         item {
+<<<<<<< HEAD
             SectionTitle("Réglages")
             NCard {
                 NavRow("Taille et position", "Position X/Y, largeur, hauteur, centrage", Icons.Rounded.OpenWith) { onOpen("pos") }
@@ -348,10 +374,63 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 NavRow("Visibilité", "Écran de verrouillage, par application", Icons.Rounded.Visibility) { onOpen("vis") }
                 DotDivider()
                 NavRow("Style et couleurs", "Arrondi, contour, couleurs, musique", Icons.Rounded.Palette) { onOpen("style") }
+=======
+            SectionTitle("Position (réglage fin)")
+            NCard {
+                Text("Ajustement horizontal", color = NWhite, modifier = Modifier.padding(top = 12.dp))
+                Slider(x, { x = it; Prefs.putInt(ctx, "adj_x", it.toInt()); IslandService.overlay?.reposition() },
+                    valueRange = -80f..80f, colors = SliderDefaults.colors(thumbColor = NRed, activeTrackColor = NRed, inactiveTrackColor = NLine))
+                Text("Ajustement vertical", color = NWhite)
+                Slider(y, { y = it; Prefs.putInt(ctx, "adj_y", it.toInt()); IslandService.overlay?.reposition() },
+                    valueRange = -40f..40f, colors = SliderDefaults.colors(thumbColor = NRed, activeTrackColor = NRed, inactiveTrackColor = NLine))
+            }
+            Text("La position et la taille du trou de la caméra sont détectées automatiquement. Ajuste seulement si l'île est décalée.", color = NGray, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+        }
+        item {
+            var rt by remember { mutableIntStateOf(0) }
+            SectionTitle("Personnalisation")
+            key(rt) {
+                NCard {
+                    var idle by remember { mutableStateOf(Prefs.bool(ctx, "idle_pill", true)) }
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TitleDesc("Île au repos", "Petite pilule toujours visible autour de la caméra, comme l'iPhone", Modifier.weight(1f))
+                        NSwitch(idle) { idle = it; Prefs.putBool(ctx, "idle_pill", it); IslandService.overlay?.applyStyle() }
+                    }
+                    DotDivider()
+                    var guide by remember { mutableStateOf(Prefs.bool(ctx, "center_guide", true)) }
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TitleDesc("Cercle de centrage", "Anneau bleu : place la caméra pile dedans avec les curseurs de position", Modifier.weight(1f))
+                        NSwitch(guide) { guide = it; Prefs.putBool(ctx, "center_guide", it); IslandService.overlay?.applyStyle() }
+                    }
+                    DotDivider()
+                    var hl by remember { mutableStateOf(Prefs.bool(ctx, "hide_landscape", true)) }
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TitleDesc("Masquer en paysage", "Cache l'île quand tu regardes une vidéo en plein écran", Modifier.weight(1f))
+                        NSwitch(hl) { hl = it; Prefs.putBool(ctx, "hide_landscape", it); IslandService.overlay?.applyStyle() }
+                    }
+                    DotDivider()
+                    StyleSlider("Taille", "size_pct", 90, 60, 140, " %")
+                    StyleSlider("Longueur", "len_adj", 0, -30, 150, " dp")
+                    StyleSlider("Durée des animations", "anim_ms", 380, 150, 800, " ms")
+                    StyleSlider("Marge autour de la caméra", "gap_adj", 4, -6, 24, " dp")
+                    StyleSlider("Arrondi (île agrandie)", "corner_dp", 26, 8, 40, " dp")
+                    StyleSlider("Épaisseur du contour", "outline_w", 0, 0, 4, " dp")
+                    ColorRow("Couleur de fond", "c_bg", 0xFF000000.toInt())
+                    ColorRow("Couleur du texte", "c_text", 0xFFFFFFFF.toInt())
+                    ColorRow("Couleur d'accent (point, barre)", "c_accent", 0xFFD71921.toInt())
+                    ColorRow("Couleur du contour", "c_outline", 0xFFFFFFFF.toInt())
+                }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
             }
             TextButton(onClick = { testEvent(ctx, IslandEvent.APP_UPDATED) }) {
                 Text("TESTER L'ANIMATION", fontFamily = dotFont(), color = NRed, fontSize = 12.sp)
             }
+<<<<<<< HEAD
+=======
+            TextButton(onClick = { Prefs.reset(ctx, Prefs.STYLE_KEYS); IslandService.overlay?.applyStyle(); rt++ }) {
+                Text("RÉINITIALISER LE STYLE", fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
+            }
+>>>>>>> 218ea3fc45ef99422193a4e7db8f1192fa7bb121
         }
     }
 }
