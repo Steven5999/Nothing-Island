@@ -54,7 +54,7 @@ if not errorlevel 1 (echo   La version v%V% existe deja sur GitHub. Choisis un n
 
 echo.
 echo  [3/5] Version
-powershell -NoProfile -Command "$p='gradle.properties'; $c=Get-Content $p; $vc=([int](($c | Select-String '^versionCode=').Line.Split('=')[1]))+1; $c=$c -replace '^versionName=.*','versionName=%V%' -replace '^versionCode=.*',('versionCode='+$vc); Set-Content $p $c"
+powershell -NoProfile -Command "$p='gradle.properties'; $c=Get-Content $p; $c=$c -replace '^versionName=.*','versionName=%V%'; Set-Content $p $c"
 if errorlevel 1 exit /b 1
 echo   v%V%
 

@@ -19,8 +19,12 @@ android {
         applicationId = "com.user.nothingisland"
         minSdk = 31
         targetSdk = 35
-        versionCode = providers.gradleProperty("versionCode").get().toInt()
-        versionName = providers.gradleProperty("versionName").get()
+        // versionCode DÉRIVÉ du numéro de version (1.7.0 -> 10700) : il ne peut plus se désynchroniser,
+        // même si gradle.properties est écrasé par une autre copie du projet.
+        val vName = providers.gradleProperty("versionName").get()
+        val parts = vName.split(".").map { p -> p.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        versionCode = parts.getOrElse(0) { 0 } * 10000 + parts.getOrElse(1) { 0 } * 100 + parts.getOrElse(2) { 0 }
+        versionName = vName
         buildConfigField("String", "GITHUB_REPO", "\"${providers.gradleProperty("githubRepo").get()}\"")
     }
 

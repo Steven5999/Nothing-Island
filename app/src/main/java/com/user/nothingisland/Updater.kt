@@ -76,7 +76,8 @@ object Updater {
         val flag = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
         val cand = pm.getPackageArchiveInfo(apk.path, flag) ?: return@runCatching "APK illisible ou corrompu."
         val cur = pm.getPackageInfo(ctx.packageName, flag)
-        if (cand.longVersionCode <= cur.longVersionCode) return@runCatching "Cette version n'est pas plus récente que celle installée."
+        if (cand.longVersionCode <= cur.longVersionCode)
+            return@runCatching "Cette version n'est pas plus récente que celle installée (code ${cand.longVersionCode} ≤ ${cur.longVersionCode}). Republie avec un numéro plus grand."
         val a = cand.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
         val b = cur.signingInfo?.apkContentsSigners?.map { it.toByteArray().contentHashCode() }?.toSet()
         if (a != null && b != null && a != b)
