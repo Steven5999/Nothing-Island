@@ -50,6 +50,9 @@ if not exist .git (
   git remote add origin https://github.com/%REPO%.git
 )
 
+call maj.bat
+if errorlevel 1 exit /b 1
+
 :checkver
 gh release view v%V% --repo %REPO% >nul 2>nul
 if not errorlevel 1 (
@@ -74,6 +77,12 @@ set NOPAUSE=1
 set NOBUMP=1
 call build.bat release
 if errorlevel 1 exit /b 1
+
+echo.
+echo  Installe et teste dist\NothingIsland-v%V%.apk sur ton telephone.
+set OK=
+set /p OK=  Tout marche, on publie ? (o/n) : 
+if /i not "!OK!"=="o" exit /b 1
 
 echo.
 echo  [5/5] Envoi sur GitHub

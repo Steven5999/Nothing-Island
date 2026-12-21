@@ -17,9 +17,14 @@ echo    [Q] Quitter
 echo   ------------------------------------------
 set C=
 set /p C=  Choix : 
-if /i "%C%"=="1" call build.bat debug
-if /i "%C%"=="2" call build.bat install
-if /i "%C%"=="3" call build.bat release
+set M=
+if "%C%"=="1" set M=debug
+if "%C%"=="2" set M=install
+if "%C%"=="3" set M=release
+if defined M (
+  call maj.bat
+  if errorlevel 1 (echo   Recuperation impossible, rien n'a ete compile.) else (call build.bat %M%)
+)
 if /i "%C%"=="4" goto publier
 if /i "%C%"=="5" call repair.bat
 if /i "%C%"=="Q" exit /b

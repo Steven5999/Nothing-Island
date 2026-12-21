@@ -1,8 +1,15 @@
 build/
 .gradle/
+.kotlin/
+dist/
 local.properties
 keystore.properties
 *.jks
-dist/
-.idea/
+
 .gradle-dist/
+*.zip
+*.jks
+keystore.properties
+local.properties
+dist/
+*.apk
