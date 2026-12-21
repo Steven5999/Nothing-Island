@@ -99,6 +99,8 @@ class GlowView(ctx: Context) : View(ctx) {
 
 /** Icônes dessinées à la main : transport, sablier, power, éclair, point. */
 class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
+    /** Icône d'application : remplace le glyphe quand elle est fournie. */
+    var image: android.graphics.Bitmap? = null
     companion object {
         const val PREV = 0; const val NEXT = 1; const val PLAY = 2; const val PAUSE = 3
         const val HOURGLASS = 4; const val POWER = 5; const val BOLT = 6; const val DOT = 7
@@ -134,6 +136,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     private val rect = RectF()
 
     override fun onDraw(c: Canvas) {
+        image?.let { c.drawBitmap(it, null, android.graphics.Rect(0, 0, width, height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); return }
         val w = width.toFloat(); val h = height.toFloat()
         paint.color = tint; strokeP.color = tint; path.reset()
         val r = w * 0.03f
@@ -1018,6 +1021,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             PixelFormat.TRANSLUCENT,
         )
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        // Demande la fréquence la plus élevée de l'écran (le système reste libre de refuser)
+        dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.supportedModes?.maxOfOrNull { it.refreshRate }?.let { lp.preferredRefreshRate = it }
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         params = lp
         val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
@@ -1372,7 +1377,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             val off = ev.type.name.endsWith("_OFF")
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
-            capIcon.kind = GlyphView.forEvent(ev.type)
+            capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
             capIcon.tint = if (off) 0xFFB0B0B0.toInt() else if (ev.type == IslandEvent.LOW_BATTERY) accent else Color.WHITE
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
@@ -1437,7 +1442,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 cStats.visibility = if (cd.stats.isEmpty()) View.GONE else View.VISIBLE
                 // Le bouton power est déjà à droite : l'icône d'en-tête devient alors un simple point
                 cIcon.kind = if (cd.icon == GlyphView.POWER) GlyphView.DOT else cd.icon
-                cIcon.tint = accent; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
+                cIcon.tint = accent; cIcon.image = item?.art; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
@@ -1448,7 +1453,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (!cardWasShown) liquid.fill = 0f
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
-                capIcon.kind = cd.icon; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
+                capIcon.kind = cd.icon; capIcon.image = item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 titleTv.visibility = View.GONE
                 setSub(cd.compact ?: cd.big)
             }
