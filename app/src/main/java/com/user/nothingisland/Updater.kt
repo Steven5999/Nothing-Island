@@ -16,16 +16,44 @@ class Release(val version: String, val notes: String, val apkUrl: String)
 
 /** Mises à jour via GitHub Releases : cherche la dernière release, télécharge l'.apk, lance l'installation. */
 object Updater {
+    private const val UA = "NothingIsland-Updater"
+
+    private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        // GitHub exige un User-Agent ; sans lui (ou avec le User-Agent par défaut d'Android) il peut répondre 403
+        setRequestProperty("User-Agent", UA)
+        connectTimeout = 10000; readTimeout = 15000
+    }
+
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
-        val c = URL("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
-            .openConnection() as HttpURLConnection
+        val c = open("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest")
         c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.connectTimeout = 10000; c.readTimeout = 15000
         try {
-            if (c.responseCode == 404) return@withContext null
-            if (c.responseCode != 200) throw IllegalStateException("GitHub a répondu HTTP ${c.responseCode}")
-            return@withContext parse(JSONObject(c.inputStream.bufferedReader().readText()))
+            when (c.responseCode) {
+                200 -> return@withContext parse(JSONObject(c.inputStream.bufferedReader().readText()))
+                404 -> return@withContext null
+                // 403 / 429 : limite de requêtes de l'API GitHub (60 par heure sans compte) -> on passe par les pages web, sans limite
+                403, 429 -> return@withContext latestFromWeb()
+                else -> throw IllegalStateException("GitHub a répondu HTTP ${c.responseCode}")
+            }
         } finally { c.disconnect() }
+    }
+
+    /** Plan B sans l'API : la page /releases/latest redirige vers le tag, puis la liste des fichiers de la release donne l'.apk. */
+    private fun latestFromWeb(): Release? {
+        val repo = BuildConfig.GITHUB_REPO
+        val r = open("https://github.com/$repo/releases/latest").apply { instanceFollowRedirects = false }
+        val tag = try {
+            if (r.responseCode !in 300..399) return null
+            r.getHeaderField("Location")?.substringAfterLast("/tag/")?.substringBefore("?") ?: return null
+        } finally { r.disconnect() }
+        val a = open("https://github.com/$repo/releases/expanded_assets/$tag")
+        val html = try {
+            if (a.responseCode != 200) throw IllegalStateException("GitHub a répondu HTTP ${a.responseCode} (trop de requêtes ? réessaie dans quelques minutes)")
+            a.inputStream.bufferedReader().readText()
+        } finally { a.disconnect() }
+        val href = Regex("href=\"([^\"]+\\.apk)\"").find(html)?.groupValues?.get(1) ?: return null
+        val url = if (href.startsWith("http")) href else "https://github.com$href"
+        return Release(tag.removePrefix("v"), "", url)
     }
 
     private fun parse(j: JSONObject): Release? {
@@ -52,8 +80,8 @@ object Updater {
     suspend fun download(ctx: Context, r: Release, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "NothingIsland-${r.version}.apk")
-        val c = URL(r.apkUrl).openConnection() as HttpURLConnection
-        c.connectTimeout = 10000; c.readTimeout = 30000
+        val c = open(r.apkUrl)
+        c.readTimeout = 30000
         if (c.responseCode != 200) throw IllegalStateException("Téléchargement impossible (HTTP ${c.responseCode})")
         val total = c.contentLengthLong
         c.inputStream.use { input ->
