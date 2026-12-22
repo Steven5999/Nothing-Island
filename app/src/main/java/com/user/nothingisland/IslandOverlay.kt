@@ -81,20 +81,9 @@ class GlowView(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
 
-    var solid = false
-
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (solid) {
-            val dp = resources.displayMetrics.density
-            paint.shader = null; paint.strokeWidth = dp * 4f; paint.color = color
-            paint.alpha = (190 + 65 * Math.sin(Math.toRadians(angle * 3.0))).toInt()
-            rect.set(dp * 2f, dp * 2f, w - dp * 2f, h - dp * 2f)
-            c.drawRoundRect(rect, radius, radius, paint)
-            paint.alpha = 255
-            return
-        }
         val sh = shader ?: SweepGradient(w / 2f, h / 2f, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.12f, 0.3f)).also { shader = it }
         m.setRotate(angle, w / 2f, h / 2f); sh.setLocalMatrix(m)
         val sp = resources.displayMetrics.density * 2.5f
@@ -935,9 +924,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun flashGlow() {
         h.postDelayed({
             flashing = true
-            glow.color = 0xFFD71921.toInt(); glow.solid = true; glow.rebuild()
+            glow.color = 0xFFD71921.toInt(); glow.rebuild()
             render()
-            h.postDelayed({ flashing = false; glow.solid = false; applyStyle(); render() }, 3000)
+            h.postDelayed({ flashing = false; applyStyle(); render() }, 3000)
         }, 400)
     }
 
@@ -1177,12 +1166,19 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
     }
 
+    /** Place et taille des menus d'appui long : exactement celles de la carte (réglages « max de la carte »). */
+    private fun menuFrame(): MenuFrame {
+        val y = cardTop()
+        val room = wm.currentWindowMetrics.bounds.height() - y - dp(8)
+        return MenuFrame(baseX(), y, maxCardW(), minOf(cardHPx, room), cornerPx)
+    }
+
     private fun openBatteryMenu() {
         Haptics.pulse(ctx, "gesture")
         Sfx.play(ctx, R.raw.sfx_menu)
         press()
         batteryMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
-        batteryMenu.open(params.type, params.y + root.height)
+        batteryMenu.open(params.type, menuFrame())
         if (batteryMenu.isOpen) { menuOpen = true; root.visibility = View.INVISIBLE; updateCamRing() }
     }
 
@@ -1193,9 +1189,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Haptics.pulse(ctx, "gesture")
         Sfx.play(ctx, R.raw.sfx_menu)
         press()
-        val y = params.y + root.height
         shortcutMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
-        shortcutMenu.open(ids, params.type, y) { id ->
+        shortcutMenu.open(ids, params.type, menuFrame()) { id ->
             if (id == "open") open?.invoke() else Shortcuts.run(ctx, id) { takeScreenshot() }
         }
         // Menu ouvert : l'île disparaît, seul le cercle rouge reste autour de la caméra
@@ -1276,7 +1271,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
         eq.color = eqColor(accent)
-        glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
+        if (!flashing) glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
         (mDot.background as GradientDrawable).setColor(accent); eqCard.color = eqColor(accent); mSlider.color = accent
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
@@ -1363,6 +1358,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             powerSave = power.isPowerSaveMode
             Loop.saving = powerSave
             val off = !power.isInteractive
+            if (!off) h.postDelayed({ replayPendingFx() }, 600)
             if (off == Loop.paused) return
             Loop.paused = off
             if (off) h.removeCallbacks(ticker) else updateMediaProgress()
@@ -1376,7 +1372,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Loop.saving = powerSave
         Loop.paused = !power.isInteractive
         ContextCompat.registerReceiver(ctx, powerRx, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         val lp = WindowManager.LayoutParams(
@@ -1575,6 +1571,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (it.integration == Integration.MESSAGES && (s.force || prev == null || prev.title != it.title || prev.card?.body != cd?.body)) playMessageFx(it)
             }
             is Signal.Clear -> {
+                if (s.integration == Integration.MESSAGES) pendingFx = null
                 live.remove(s.integration); testKeys.remove(s.integration)
                 if (pinned == s.integration) pinned = null
                 if (suppressedKey == s.integration) suppressedKey = null
@@ -1584,9 +1581,34 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
     }
 
+    // Message à effet arrivé écran éteint ou verrouillé : on le rejoue au retour sur le téléphone
+    private var pendingFx: LiveItem? = null
+    private var pendingFxAt = 0L
+
+    private fun screenLocked() = ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+    private fun replayPendingFx() {
+        val item = pendingFx ?: return
+        if (!power.isInteractive || (screenLocked() && hiddenByLock())) return
+        pendingFx = null
+        if (android.os.SystemClock.elapsedRealtime() - pendingFxAt > 10 * 60_000L) return
+        // prev == null dans handle() : le message s'affiche à nouveau et joue son effet
+        live.remove(Integration.MESSAGES)
+        handle(Signal.Live(item))
+    }
+
     private fun playMessageFx(item: LiveItem) {
         cBody.stop()
-        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim() || hiddenByUser() || landNotif() || !power.isInteractive) return
+        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim()) return
+        pendingFx = null
+        if (!power.isInteractive || (screenLocked() && hiddenByLock())) {
+            val text = item.card?.body
+            if (item.card?.buttons?.isEmpty() == true && text != null && MessageFxDetector.detect(text) != null) {
+                pendingFx = item; pendingFxAt = android.os.SystemClock.elapsedRealtime()
+            }
+            return
+        }
+        if (hiddenByUser() || landNotif()) return
         if (current != null || cardItem !== item && topLive() !== item) return
         val card = item.card ?: return
         val body = card.body ?: return
