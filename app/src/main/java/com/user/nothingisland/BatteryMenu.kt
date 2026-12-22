@@ -5,7 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.text.TextUtils
 import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
 import android.os.PowerManager
@@ -31,23 +32,17 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
     val isOpen get() = view != null
     var onClose: () -> Unit = {}
 
-    /** Jauge en points : un demi-cercle de points qui se remplit en rouge. */
-    private inner class Gauge : View(ctx) {
+    /** Barre de niveau : un trait plein, arrondi. */
+    private inner class Bar : View(ctx) {
         var level = 0f
             set(v) { field = v; invalidate() }
-        private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Fonts.dot(ctx) }
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
-            val cx = width / 2f
-            val cy = height - dp(10).toFloat()
-            val r = minOf(width / 2f, cy) - dp(6)
-            val n = 25
-            for (i in 0 until n) {
-                val a = Math.PI + Math.PI * i / (n - 1)
-                p.color = if (i < Math.ceil((level * n).toDouble())) red else 0xFF2B2B2B.toInt()
-                c.drawCircle(cx + r * Math.cos(a).toFloat(), cy + r * Math.sin(a).toFloat(), dp(4).toFloat(), p)
-            }
-            p.color = 0xFFFFFFFF.toInt(); p.textSize = dp(38).toFloat()
-            c.drawText("${Math.round(level * 100)} %", cx, cy, p)
+            val h = height.toFloat()
+            p.color = 0xFF262626.toInt()
+            c.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2f, h / 2f, p)
+            p.color = red
+            c.drawRoundRect(0f, 0f, maxOf(width * level, h), h, h / 2f, h / 2f, p)
         }
     }
 
@@ -66,19 +61,22 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
         return ms.takeIf { it in 5 * 60_000L..72 * 3_600_000L }
     }
 
-    private fun label(t: String, size: Float, col: Int) = TextView(ctx).apply {
-        text = t; typeface = Fonts.dot(ctx); textSize = size; setTextColor(col); gravity = Gravity.CENTER
+    private fun label(t: String, size: Float, col: Int, strong: Boolean = false) = TextView(ctx).apply {
+        text = t; textSize = size; setTextColor(col)
+        typeface = Typeface.create(if (strong) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
+        includeFontPadding = false; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
     }
 
     private fun button(title: String, state: String, active: Boolean, onClick: () -> Unit) = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(12), dp(8), dp(12))
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(14), 0, dp(10), 0)
         background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat(); setColor(if (active) red else 0xFF161616.toInt()); setStroke(dp(1), 0xFF2B2B2B.toInt())
+            cornerRadius = dp(16).toFloat(); setColor(if (active) red else 0xFF161616.toInt()); setStroke(dp(1), 0xFF262626.toInt())
         }
-        addView(label(title, 12f, 0xFFFFFFFF.toInt()))
-        addView(label(state, 9.5f, if (active) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt()))
+        addView(label(title, 12f, 0xFFFFFFFF.toInt(), true))
+        addView(label(state, 10f, if (active) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt()),
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
         setOnClickListener { Haptics.pulse(ctx, "gesture"); onClick() }
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -94,7 +92,7 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
         runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    fun open(type: Int, y: Int) {
+    fun open(type: Int, frame: MenuFrame) {
         close()
         val reduced = Prefs.bool(ctx, "reduce_anim", false)
         val panel = object : LinearLayout(ctx) {
@@ -103,10 +101,11 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
                 return true
             }
         }
-        panel.orientation = LinearLayout.VERTICAL
-        panel.setPadding(dp(14), dp(14), dp(14), dp(14))
+        // Deux colonnes : la jauge à gauche, les actions à droite (tient dans la plus petite carte)
+        panel.orientation = LinearLayout.HORIZONTAL
+        panel.setPadding(dp(12), dp(12), dp(12), dp(12))
         panel.background = GradientDrawable().apply {
-            setColor(0xFF000000.toInt()); cornerRadius = dp(30).toFloat(); setStroke(dp(1), 0xFF2B2B2B.toInt())
+            setColor(0xFF000000.toInt()); cornerRadius = minOf(frame.corner, frame.height / 2f); setStroke(dp(1), 0xFF2B2B2B.toInt())
         }
         val level = ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) / 100f
         val saver = ctx.getSystemService(PowerManager::class.java).isPowerSaveMode
@@ -115,39 +114,35 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
             val min = ms / 60_000
             "≈ " + (if (min >= 60) "${min / 60} h %02d".format(min % 60) else "$min min") + " restantes"
         }
-        val until = if (ms == null) "Android ne fournit pas d'estimation" else
-            "Allumé jusqu'à environ " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(System.currentTimeMillis() + ms))
+        val until = if (ms == null) "Pas d'estimation" else
+            "Jusqu'à environ " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(System.currentTimeMillis() + ms))
 
-        val gauge = Gauge()
-        panel.addView(label("● BATTERIE FAIBLE", 10.5f, red))
-        panel.addView(gauge, LinearLayout.LayoutParams(-1, dp(112)))
-        panel.addView(label(time, 17f, 0xFFFFFFFF.toInt()))
-        panel.addView(label(until, 10.5f, 0xFF9A9A9A.toInt()))
+        val bar = Bar()
+        val percent = label("${Math.round(level * 100)} %", 38f, 0xFFFFFFFF.toInt(), true)
+        val left = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
+        fun line(v: View, top: Int, height: Int = -2) =
+            left.addView(v, LinearLayout.LayoutParams(-1, height).apply { topMargin = dp(top) })
+        line(label("Batterie faible", 11f, red, true), 0)
+        line(percent, 4)
+        line(bar, 8, dp(6))
+        line(label(time, 12f, 0xFFFFFFFF.toInt()), 10)
+        line(label(until, 10f, 0xFF9A9A9A.toInt()), 3)
+        panel.addView(left, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(12) })
 
         // Android ne laisse pas une appli activer l'économie d'énergie : on ouvre le bon réglage
-        val row1 = LinearLayout(ctx)
-        row1.addView(button("Économie d'énergie", if (saver) "Activée" else "Ouvrir le réglage", saver) { openSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) },
-            LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
-        row1.addView(button("Luminosité", "Ouvrir l'écran", false) { openSettings(Settings.ACTION_DISPLAY_SETTINGS) }, LinearLayout.LayoutParams(0, -1, 1f))
-        panel.addView(row1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        val calm = button("Île sobre", if (reduced) "Animations réduites" else "Réduire les animations", reduced) {
+        val right = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        right.addView(button("Économie d'énergie", if (saver) "Activée" else "Ouvrir le réglage", saver) { openSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
+        right.addView(button("Luminosité", "Ouvrir l'écran", false) { openSettings(Settings.ACTION_DISPLAY_SETTINGS) },
+            LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6) })
+        right.addView(button("Île sobre", if (reduced) "Animations réduites" else "Réduire les animations", reduced) {
             Prefs.putBool(ctx, "reduce_anim", !reduced); close()
-        }
-        panel.addView(calm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(6) })
+        panel.addView(right, LinearLayout.LayoutParams(0, -1, 1.15f))
 
-        val width = minOf(wm.currentWindowMetrics.bounds.width() - dp(24), dp(300))
-        val lp = WindowManager.LayoutParams(
-            width, WindowManager.LayoutParams.WRAP_CONTENT, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
-        )
-        lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        lp.y = y
-        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        if (runCatching { wm.addView(panel, lp) }.isFailure) return
+        if (runCatching { wm.addView(panel, frame.params(type)) }.isFailure) return
         view = panel
-        if (reduced) gauge.level = level else {
+        if (reduced) bar.level = level else {
             panel.alpha = 0f; panel.scaleX = 0.7f; panel.scaleY = 0.4f
             panel.post {
                 panel.pivotX = panel.width / 2f; panel.pivotY = 0f
@@ -159,7 +154,7 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
             }
             anim = ValueAnimator.ofFloat(0f, level).apply {
                 duration = 900; startDelay = 150; interpolator = DecelerateInterpolator(1.8f)
-                addUpdateListener { gauge.level = it.animatedValue as Float }
+                addUpdateListener { bar.level = it.animatedValue as Float }
                 start()
             }
         }
