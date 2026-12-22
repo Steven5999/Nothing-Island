@@ -81,9 +81,20 @@ class GlowView(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
 
+    var solid = false
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        if (solid) {
+            val dp = resources.displayMetrics.density
+            paint.shader = null; paint.strokeWidth = dp * 4f; paint.color = color
+            paint.alpha = (190 + 65 * Math.sin(Math.toRadians(angle * 3.0))).toInt()
+            rect.set(dp * 2f, dp * 2f, w - dp * 2f, h - dp * 2f)
+            c.drawRoundRect(rect, radius, radius, paint)
+            paint.alpha = 255
+            return
+        }
         val sh = shader ?: SweepGradient(w / 2f, h / 2f, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.12f, 0.3f)).also { shader = it }
         m.setRotate(angle, w / 2f, h / 2f); sh.setLocalMatrix(m)
         val sp = resources.displayMetrics.density * 2.5f
@@ -142,6 +153,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     var open = 0f
     /** Batterie : niveau affiché (0..1), la couleur du remplissage suit le niveau. -1 = pastille fixe. */
     var level = -1f
+    var alarm = false
     private var fxAnim: ValueAnimator? = null
 
     /** Le cadenas s'ouvre : l'anse se soulève et pivote. */
@@ -235,8 +247,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
                 else {
                     val lv = level.coerceIn(0f, 1f)
-                    paint.color = if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
-                    c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(.28f), h * .62f, r, r, paint)
+                    paint.color = if (alarm) 0xFFD71921.toInt() else if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
+                    c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(if (alarm) .40f else .28f), h * .62f, r, r, paint)
                     paint.color = tint
                 }
             }
@@ -776,7 +788,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var fxLevel = 1
     private var pressFx = true
     private fun cacheStyle() {
-        cornerPx = dp(Prefs.int(ctx, "corner_dp", 34)).toFloat()
+        cornerPx = dp(sized("corner_dp", 34)).toFloat()
         squircle = Prefs.int(ctx, "idle_shape", 0) == 1
         edgePx = dp(Prefs.int(ctx, "edge_margin", Defaults.EDGE_MARGIN))
         maxWPct = Prefs.int(ctx, "max_w_pct", Defaults.MAX_W_PCT)
@@ -793,7 +805,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var landscape = false
     private val dispMgr = ctx.getSystemService(DisplayManager::class.java)
     private fun screenW() = wm.currentWindowMetrics.bounds.width()
-    private fun hiddenByOrientation() = landscape && Prefs.bool(ctx, "hide_landscape", true)
+    // Paysage : 0 = masquée, 1 = notifications seulement, 2 = toujours (repris de l'ancien réglage « Masquer en paysage »)
+    private fun landMode() = Prefs.int(ctx, "land_mode", if (Prefs.bool(ctx, "hide_landscape", true)) 0 else 2)
+    private fun landNotif() = landscape && landMode() == 1
+    private fun hiddenByOrientation() = landscape && landMode() == 0
+    /** Réglage de taille : en paysage, la valeur « land_ » remplace celle du portrait si elle existe. */
+    private fun sized(key: String, def: Int): Int {
+        val v = Prefs.int(ctx, key, def)
+        return if (landscape) Prefs.int(ctx, "land_$key", v) else v
+    }
 
     // Visibilité : par application (via le service d'accessibilité) et sur l'écran de verrouillage
     @Volatile private var fgPkg: String? = null
@@ -822,7 +842,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
             val l = rot == Surface.ROTATION_90 || rot == Surface.ROTATION_270
             if (l != landscape) {
-                landscape = l; detectCutout(); applyStyle()
+                landscape = l; expanded = false; detectCutout(); applyStyle()
                 // Android met un instant à mettre à jour la caméra et l'écran après une rotation : on revérifie
                 h.postDelayed({ detectCutout(); applyStyle() }, 600)
             }
@@ -914,9 +934,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun flashGlow() {
         h.postDelayed({
             flashing = true
-            glow.color = 0xFFD71921.toInt(); glow.rebuild()
+            glow.color = 0xFFD71921.toInt(); glow.solid = true; glow.rebuild()
             render()
-            h.postDelayed({ flashing = false; applyStyle() }, 3000)
+            h.postDelayed({ flashing = false; glow.solid = false; applyStyle(); render() }, 3000)
         }, 400)
     }
 
@@ -1005,7 +1025,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         maxLines = 1; gravity = Gravity.END
     }
     private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
-    private val cBody = TextView(ctx).apply {
+    private val cBody = FxTextView(ctx).apply {
         typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 4
         ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
     }
@@ -1219,14 +1239,15 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun computeGeometry() {
         cacheStyle()
         detectHole()
-        scale = Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT) / 100f
+        scale = sized("size_pct", Defaults.SIZE_PCT) / 100f
         val cw = baseCw.coerceIn(dp(8), dp(44))
         val ch = baseCh.coerceIn(dp(8), dp(30))
         camD = cw + dp(4)
-        gapW = cw + dp(6 + Prefs.int(ctx, "gap_adj", Defaults.GAP_ADJ))
-        topH = maxOf((dp(32) * scale).toInt() + dp(Prefs.int(ctx, "h_adj", Defaults.H_ADJ)), ch + dp(4))
-        autoX = (baseCx - screenW() / 2f).toInt()
-        autoY = (baseCy - topH / 2f).toInt()
+        // En paysage la caméra est sur le côté : pas besoin de réserver sa place au milieu de l'île
+        gapW = if (landscape) dp(12) else cw + dp(6 + Prefs.int(ctx, "gap_adj", Defaults.GAP_ADJ))
+        topH = maxOf((dp(32) * scale).toInt() + dp(sized("h_adj", Defaults.H_ADJ)), ch + dp(4))
+        autoX = if (landscape) 0 else (baseCx - screenW() / 2f).toInt()
+        autoY = if (landscape) dp(8) else (baseCy - topH / 2f).toInt()
     }
 
     /** Couleur du visualiseur audio : le choix de l'utilisateur, sinon la couleur par défaut (pochette ou accent). */
@@ -1341,6 +1362,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
 
     fun attach() {
+        if (IslandService.startGlow) { IslandService.startGlow = false; flashGlow() }
         powerSave = power.isPowerSaveMode
         Loop.saving = powerSave
         Loop.paused = !power.isInteractive
@@ -1381,9 +1403,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Décalage horizontal de l'île par rapport au centre de l'écran (hors secousse). */
     private fun baseX(): Int {
         val lim = (screenW() / 2 - dp(24)).coerceAtLeast(0)
-        return (autoX + dp(Prefs.int(ctx, "adj_x", Defaults.ADJ_X))).coerceIn(-lim, lim)
+        return (autoX + if (landscape) 0 else dp(Prefs.int(ctx, "adj_x", Defaults.ADJ_X))).coerceIn(-lim, lim)
     }
-    private fun baseY() = maxOf(0, autoY + dp(Prefs.int(ctx, "adj_y", Defaults.ADJ_Y)))
+    private fun baseY() = maxOf(0, autoY + dp(if (landscape) Prefs.int(ctx, "land_adj_y", 0) else Prefs.int(ctx, "adj_y", Defaults.ADJ_Y)))
 
     private fun applyOffsets() {
         params.x = baseX()
@@ -1400,7 +1422,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val room = 2 * (minOf(cx, sw - cx) - edgePx)
         // Le réglage « Largeur » (len_adj) élargit aussi le plafond : sinon, dès que l'île a du contenu,
         // elle est déjà au plafond (% max) et le curseur ne change plus rien.
-        val extra = dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
+        val extra = dp(sized("len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
         val pct = if (maxWPct < 100) sw * maxWPct / 100 + extra else Int.MAX_VALUE
         return maxOf(minOf(room, pct), gapW + dp(24), minContentW)
     }
@@ -1476,6 +1498,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         shortcutMenu.close()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
+        ScreenFxPlayer.stop(wm)
         runCatching { wm.removeView(root) }
         attached = false
     }
@@ -1484,6 +1507,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun handle(s: Signal) {
         when (s) {
             is Signal.Event -> {
+                if (!s.force && landNotif()) return
                 if (!s.force && (!Prefs.bool(ctx, "events_master") || !Prefs.eventOn(ctx, s.type))) return
                 if (s.force) {
                     // Test : remplace tout de suite ce qui est affiché au lieu de s'empiler derrière
@@ -1522,7 +1546,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (!s.force && prev != null && ttl == 0L && sameVisual(prev, it)) return
                 // Appel entrant : la carte s'ouvre toute seule (une fois par état : entrant, puis en cours)
                 val cd = it.card
-                if (cd != null && cd.autoOpen && it.integration != suppressedKey && (prev == null || prev.card?.label != cd.label)) {
+                if (cd != null && cd.autoOpen && !landNotif() && it.integration != suppressedKey && (prev == null || prev.card?.label != cd.label)) {
                     expanded = true; h.removeCallbacks(collapse)
                     // Navigation : la carte se replie seule, le guidage continue dans la capsule
                     if (it.integration == Integration.NAVIGATION) h.postDelayed(collapse, 6000)
@@ -1537,6 +1561,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     }
                 }, ttl)
                 if (current == null) render()
+                // Effets façon iPhone : seulement pour un nouveau message réellement affiché
+                if (it.integration == Integration.MESSAGES && (s.force || prev == null || prev.title != it.title || prev.card?.body != cd?.body)) playMessageFx(it)
             }
             is Signal.Clear -> {
                 live.remove(s.integration); testKeys.remove(s.integration)
@@ -1546,6 +1572,29 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (current == null) render()
             }
         }
+    }
+
+    private fun playMessageFx(item: LiveItem) {
+        cBody.stop()
+        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim() || hiddenByUser() || landNotif() || !power.isInteractive) return
+        if (current != null || cardItem !== item && topLive() !== item) return
+        val card = item.card ?: return
+        val body = card.body ?: return
+        // Les codes de connexion ont des boutons : pas d'effet dessus
+        if (card.buttons.isNotEmpty()) return
+        val fx = MessageFxDetector.detect(body) ?: return
+        // La carte s'ouvre pour montrer le message, puis se replie
+        expanded = true; h.removeCallbacks(collapse)
+        render()
+        h.postDelayed(collapse, 7000)
+        h.postDelayed({
+            if (live[Integration.MESSAGES] !== item || !inCard) return@postDelayed
+            cBody.play(fx.letters)
+            fx.screen?.let {
+                val type = if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                ScreenFxPlayer.play(a11y ?: ctx, wm, type, it, body, cardTop() + dp(160))
+            }
+        }, animMs() + 200)
     }
 
     private fun sameVisual(a: LiveItem, b: LiveItem): Boolean {
@@ -1567,21 +1616,24 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (e != null) h.postDelayed(endEvent, Prefs.int(ctx, "display_sec", 5) * 1000L)
     }
 
+    /** Vraie notification : message, code, rappel, ou appel tant qu'il sonne. */
+    private fun isNotif(i: LiveItem) = i.urgent && (i.integration != Integration.CALLS || i.card?.ring == true)
+
     private fun topLive(): LiveItem? {
-        pinned?.let { p -> live[p]?.let { return it } }
+        pinned?.let { p -> live[p]?.takeIf { !landNotif() || isNotif(it) }?.let { return it } }
         val order = Prefs.order(ctx)
-        return live.values.filter { Prefs.integrationOn(ctx, it.integration) }.minByOrNull { order.indexOf(it.integration) }
+        return live.values.filter { Prefs.integrationOn(ctx, it.integration) && (!landNotif() || isNotif(it)) }.minByOrNull { order.indexOf(it.integration) }
     }
 
     // ───────── Rendu ─────────
     private fun render() {
         if (hiddenByUser()) { shortcutMenu.close(); hide(); return }
         if (menuOpen) return
-        var ev = current
+        var ev = current.takeUnless { landNotif() }
         var item = if (ev == null) topLive() else null
         if ((ev ?: item?.integration).let { it != null && it == suppressedKey }) { ev = null; item = null }
         val nowIdle = ev == null && item == null
-        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !guideOn && !flashing) { hide(); return }
+        if (nowIdle && (landNotif() || !Prefs.bool(ctx, "idle_pill", true)) && !guideOn && !flashing) { hide(); return }
 
         val wantCard = !nowIdle && expanded && item != null && (item.integration == Integration.MEDIA || item.card != null)
         if (wantCard && exitingCard) cancelExitCard()
@@ -1729,7 +1781,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.tint = Color.WHITE; capIcon.reversed = off
+            capIcon.alarm = false; capIcon.tint = Color.WHITE; capIcon.reversed = off
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1739,6 +1791,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Batterie faible : le remplissage descend et passe du vert au rouge
                 IslandEvent.LOW_BATTERY -> (d?.filter { it.isDigit() }?.toIntOrNull() ?: 15).let { pct ->
                     val to = (pct / 100f).coerceIn(0.02f, 1f)
+                    capIcon.alarm = true
                     capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
                 }
                 else -> {}
@@ -1817,6 +1870,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
                 val own = activityIcon(item?.integration, -1)
+                capIcon.alarm = false
                 capIcon.reversed = false
                 capIcon.kind = if (own >= 0) own else cd.icon; capIcon.image = if (own >= 0 && own != GlyphView.NAV) null else item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
@@ -2198,10 +2252,6 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (text == bigTarget) return
         bigTarget = text
         cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; text.length <= 18 -> 17f; else -> 14f }
-        val longText = text.length > 14
-        cBig.setHorizontallyScrolling(!longText)
-        cBig.maxLines = if (longText) 2 else 1
-        cBig.ellipsize = if (longText) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MARQUEE
         countAnim?.cancel(); countAnim = null
         Scramble.reset(cBig)
         val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)
@@ -2295,7 +2345,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             2 * maxOf(lf, rf, dp(24)) + gapW
         }
         val maxW = if (inCard) maxCardW() else maxIslandW()
-        if (inCard) tw = maxW else tw += dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ))
+        if (inCard) tw = maxW else tw += dp(sized("len_adj", Defaults.LEN_ADJ))
         tw = maxOf(tw, minContentW)
         tw = maxOf(minOf(tw, maxW), gapW + dp(if (idleMode) 16 else 24))
         tw = minOf(tw, maxW)
@@ -2506,9 +2556,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 class MarqueeTv(c: android.content.Context) : TextView(c) {
     init {
         ellipsize = TextUtils.TruncateAt.MARQUEE
-        marqueeRepeatLimit = 2
+        marqueeRepeatLimit = -1 // défile en boucle tant que le texte est affiché
         setHorizontallyScrolling(true)
         isSelected = true
     }
     override fun isFocused(): Boolean = true
+    // La fenêtre de l'île ne garde pas le focus : sa perte ne doit pas arrêter le défilement
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        if (hasWindowFocus) super.onWindowFocusChanged(true)
+    }
 }
