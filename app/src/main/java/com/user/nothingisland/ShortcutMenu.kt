@@ -101,13 +101,13 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
         panel.postDelayed(autoClose, 8000)
     }
 
-    /** Tuile : icône et nom centrés. « Ouvrir » ressort en rouge. */
+    /** Tuile : pictogramme rouge et nom centrés. « Ouvrir » a un contour rouge. */
     private fun cell(id: String, iconPx: Int, named: Boolean, reduced: Boolean, onClick: () -> Unit): View = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat(); setColor(if (id == "open") 0xFFD71921.toInt() else 0xFF141414.toInt())
-            setStroke(dp(1), 0xFF262626.toInt())
+            cornerRadius = dp(18).toFloat(); setColor(0xFF141414.toInt())
+            setStroke(dp(1), if (id == "open") 0xFFD71921.toInt() else 0xFF262626.toInt())
         }
         contentDescription = Shortcuts.label(ctx, id)
         addView(ImageView(ctx).apply { setImageBitmap(Shortcuts.icon(ctx, id, iconPx)) }, LinearLayout.LayoutParams(iconPx, iconPx))

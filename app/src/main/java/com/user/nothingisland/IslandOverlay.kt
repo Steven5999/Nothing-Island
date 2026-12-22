@@ -244,16 +244,12 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             LOCK -> {
                 c.drawRoundRect(w * .24f, h * .46f, w * .76f, h * .86f, w * .07f, w * .07f, paint)
                 strokeP.strokeWidth = w * .09f
-                // La jambe pivot s'allonge à l'ouverture pour rester plantée dans le bloc (sans espace)
-                path.moveTo(w * .36f, h * (.46f + .10f * open)); path.lineTo(w * .36f, h * .34f)
-                path.arcTo(RectF(w * .36f, h * .14f, w * .64f, h * .54f), 180f, 180f)
-                path.lineTo(w * .64f, h * .46f)
-                // Anse : se soulève puis pivote autour de sa jambe gauche quand le cadenas s'ouvre
-                c.save()
-                c.translate(0f, -h * .07f * open)
-                c.rotate(-34f * open, w * .36f, h * .46f)
+                // La jambe gauche reste plantée dans le corps ; à l'ouverture l'anse monte et la droite sort
+                val lift = h * .08f * open
+                path.moveTo(w * .36f, h * .52f); path.lineTo(w * .36f, h * .34f - lift)
+                path.arcTo(RectF(w * .36f, h * .20f - lift, w * .64f, h * .48f - lift), 180f, 180f)
+                path.lineTo(w * .64f, h * (.52f - .20f * open))
                 c.drawPath(path, strokeP)
-                c.restore()
             }
             PARCEL -> {
                 strokeP.strokeWidth = w * .08f; strokeP.strokeJoin = Paint.Join.ROUND
@@ -1795,6 +1791,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.background as GradientDrawable).setColor(tone(ev?.type))
         val cap = textCap()
         titleTv.maxWidth = cap; subTv.maxWidth = cap
+        subTv.setTextColor((Prefs.int(ctx, "c_text", Color.WHITE) and 0x00FFFFFF) or (0xB0 shl 24))
         titleTv.visibility = View.VISIBLE
         titleTv.textSize = maxOf(8f, 12f * scale)
         artIv.visibility = View.GONE
@@ -1813,7 +1810,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.alarm = false; capIcon.tint = Color.WHITE; capIcon.reversed = off
+            capIcon.alarm = false; capIcon.tint = tone(ev.type); capIcon.reversed = off
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1828,6 +1825,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
                 else -> {}
             }
+            subTv.setTextColor(tone(ev.type))
             setSub(d ?: ev.type.detail)
         } else if (item != null && isMedia) {
             val art = item.art
@@ -2196,8 +2194,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Scramble.set(tv, text, animate = !reduceAnim() && text.isNotBlank(), ms = fxDur(ms), delay = textDelay + extraDelay)
     }
 
-    /** Couleur du point : l'accent pour une activation, gris pour une désactivation. */
-    private fun tone(t: IslandEvent?): Int = if (t != null && t.name.endsWith("_OFF")) 0xFFB0B0B0.toInt() else accent
+    /** Couleur d'un événement : l'accent (rouge) pour une activation, blanc pour une désactivation. */
+    private fun tone(t: IslandEvent?): Int = if (t != null && t.name.endsWith("_OFF")) Color.WHITE else accent
 
     /** Bouton qui s'enfonce au toucher puis revient en ressort. */
     private fun addPress(v: View) {
@@ -2377,7 +2375,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         minContentW = if (idleMode || inCard) 0 else {
             val lf = leftBox.measuredWidth - maxOf(0, if (titleTv.visibility == View.VISIBLE) titleTv.measuredWidth - dp(12) else 0)
-            val rf = rightBox.measuredWidth - maxOf(0, if (subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
+            val rf = rightBox.measuredWidth - maxOf(0, if (current == null && subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
             2 * maxOf(lf, rf, dp(24)) + gapW
         }
         val maxW = if (inCard) maxCardW() else maxIslandW()
@@ -2403,7 +2401,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
-    private fun textCap() = (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
+    private fun textCap() =
+        if (current != null) dp(160) else (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
 
     /** Le texte ne déborde jamais de l'île : s'il y a moins de place que prévu, il est tronqué (…). */
     private fun fitText(tw: Int) {
