@@ -1,5 +1,7 @@
 package com.user.nothingisland
 
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material.icons.rounded.PhoneInTalk
@@ -501,11 +503,10 @@ fun CompatAppsSection() {
     if (apps.isEmpty()) return
     SectionTitle("Applications compatibles")
     NCard {
-        Text("Les messages de ces applications apparaissent dans Island.", color = NGray, fontSize = 13.sp,
+        Text("Les notifications de ces applications apparaissent dans Island.", color = NGray, fontSize = 13.sp,
             modifier = Modifier.padding(top = 14.dp, bottom = 12.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            apps.forEach { app ->
+        LazyRow(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(apps, key = { it.pkg }) { app ->
                 Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
                         AppIconImage(app.pkg, 40.dp)
