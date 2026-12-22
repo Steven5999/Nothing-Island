@@ -226,7 +226,7 @@ fun IslandPreview(
     ) {
         Box(Modifier.padding(top = 36.dp).offset(x = (offsetX / 2).dp, y = (offsetY / 2).dp), contentAlignment = Alignment.Center) {
             if (mini || reticle) {
-                Box(Modifier.size(w, h).clip(if (squircle) RoundedCornerShape(11.dp) else RoundedCornerShape(50)).background(Color.Black))
+                Box(Modifier.size(w, h).clip(if (squircle) RoundedCornerShape(h * 0.18f) else RoundedCornerShape(50)).background(Color.Black))
             }
             if (reticle) {
                 Box(Modifier.size(24.dp).clip(CircleShape).background(Color(0xFF3A3A3A)).border(1.5.dp, Color(0xFF8C8C8C), CircleShape), contentAlignment = Alignment.Center) {
@@ -289,7 +289,7 @@ fun AnimPreview(
             (openH + (idleH - openH) * prog(r, 0f, { exitE.transform(it) }))
     }
     val closedIdle = !opening || !shownOnce
-    val cornerDp = if (squircle && mini && closedIdle) h * 0.34f else minOf(h / 2f, 34f)
+    val cornerDp = if (squircle && mini && closedIdle) h * 0.18f else minOf(h / 2f, 34f)
 
     // Le contenu entre depuis la caméra (ouverture) et s'efface en premier (fermeture)
     val (contentAlpha, shift) = when {
@@ -453,8 +453,8 @@ fun SizePositionScreen(onBack: () -> Unit) {
                         minusIcon = Icons.Rounded.ChevronLeft, plusIcon = Icons.Rounded.ChevronRight)
                     PrefSlider("Position Y du cercle", "ring_y", Defaults.RING_Y, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown)
-                    PrefSlider("Taille du cercle", "ring_size", Defaults.RING_SIZE, -8, 70, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Épaisseur du cercle", "ring_w", Defaults.RING_W, 1, 8, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Taille du cercle", "ring_size", Defaults.RING_SIZE, -8, 160, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Épaisseur du cercle", "ring_w", Defaults.RING_W, 1, 16, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
             }
@@ -633,7 +633,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             IslandPreview(mini = true, squircle = shape == 1, scalePct = scale)
             key(tick) {
-                PrefSegmented("Forme", listOf("Ronde", "Squircle"), "idle_shape", 0, tick) { shape = it }
+                PrefSegmented("Forme", listOf("Ronde", "Coins arrondis"), "idle_shape", 0, tick) { shape = it }
                 Spacer(Modifier.height(10.dp))
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
