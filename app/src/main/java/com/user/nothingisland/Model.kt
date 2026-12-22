@@ -49,7 +49,7 @@ enum class Integration(val title: String, val desc: String) {
     DELIVERY("Trajets et livraisons", "Uber, Bolt, Deliveroo, Uber Eats…"),
 }
 
-/** Application compatible (affichée sur l'accueil, et reconnue par son nom de paquet). */
+/** Application de messagerie compatible (affichée sur l'accueil, et reconnue par son nom de paquet). */
 class CompatApp(val name: String, val pkg: String)
 
 object CompatApps {
@@ -65,65 +65,12 @@ object CompatApps {
         CompatApp("Messages", "com.google.android.apps.messaging"),
         CompatApp("X", "com.twitter.android"),
         CompatApp("Gmail", "com.google.android.gm"),
-        CompatApp("Duolingo", "com.duolingo"),
-        CompatApp("ChatGPT", "com.openai.chatgpt"),
-        CompatApp("Claude", "com.anthropic.claude"),
-        CompatApp("Vinted", "fr.vinted"),
-        CompatApp("Leboncoin", "fr.leboncoin"),
-        CompatApp("Netflix", "com.netflix.mediaclient"),
-        CompatApp("YouTube", "com.google.android.youtube"),
-        CompatApp("Twitch", "tv.twitch.android.app"),
-        CompatApp("Etsy", "com.etsy.android"),
-        CompatApp("Shein", "com.zzkko"),
-        CompatApp("Temu", "com.einnovation.temu"),
-        CompatApp("Reddit", "com.reddit.frontpage"),
-        CompatApp("Pinterest", "com.pinterest"),
-        CompatApp("LinkedIn", "com.linkedin.android"),
-        CompatApp("BeReal", "com.bereal.ft"),
-        CompatApp("PayPal", "com.paypal.android.p2pmobile"),
-        CompatApp("Revolut", "com.revolut.revolut"),
-        CompatApp("Uber Eats", "com.ubercab.eats"),
-        CompatApp("Deliveroo", "com.deliveroo.orderapp"),
-        CompatApp("Facebook", "com.facebook.katana"),
-        CompatApp("Teams", "com.microsoft.teams"),
-        CompatApp("Slack", "com.Slack"),
-        CompatApp("Viber", "com.viber.voip"),
-        CompatApp("LINE", "jp.naver.line.android"),
-        CompatApp("WeChat", "com.tencent.mm"),
-        CompatApp("Zoom", "us.zoom.videomeetings"),
-        CompatApp("Meet", "com.google.android.apps.tachyon"),
-        CompatApp("Outlook", "com.microsoft.office.outlook"),
-        CompatApp("Proton Mail", "ch.protonmail.android"),
-        CompatApp("Yahoo Mail", "com.yahoo.mobile.client.android.mail"),
-        CompatApp("Tinder", "com.tinder"),
-        CompatApp("Bumble", "com.bumble.app"),
-        CompatApp("Hinge", "co.hinge.app"),
-        CompatApp("Disney+", "com.disney.disneyplus"),
-        CompatApp("Steam", "com.valvesoftware.android.steam.community"),
-        CompatApp("eBay", "com.ebay.mobile"),
-        CompatApp("AliExpress", "com.alibaba.aliexpresshd"),
-        CompatApp("Airbnb", "com.airbnb.android"),
-        CompatApp("Booking", "com.booking"),
-        CompatApp("Uber", "com.ubercab"),
-        CompatApp("Bolt", "ee.mtakso.client"),
-        CompatApp("BlaBlaCar", "com.comuto"),
-        CompatApp("SNCF Connect", "com.vsct.vsc.mobile.horaireetresa.android"),
-        CompatApp("Doctolib", "fr.doctolib.www"),
-        CompatApp("Notion", "notion.id"),
-        CompatApp("GitHub", "com.github.android"),
     )
     /** Variantes d'une même appli (ex. WhatsApp Business) rattachées à l'appli principale, pour partager le même réglage. */
     private val aliases = mapOf(
         "com.whatsapp.w4b" to "com.whatsapp", "com.ss.android.ugc.trill" to "com.zhiliaoapp.musically",
         "com.facebook.mlite" to "com.facebook.orca", "com.instagram.barcelona" to "com.instagram.android",
     )
-    private val messaging = setOf(
-        "com.facebook.orca", "com.snapchat.android", "com.instagram.android", "com.whatsapp", "org.telegram.messenger",
-        "org.thoughtcrime.securesms", "com.discord", "com.zhiliaoapp.musically", "com.google.android.apps.messaging",
-        "com.twitter.android", "com.google.android.gm",
-        "com.microsoft.teams", "com.Slack", "com.viber.voip", "jp.naver.line.android", "com.tencent.mm",
-    )
-    fun isMessaging(pkg: String) = main(pkg) in messaging
     val pkgs: Set<String> = all.map { it.pkg }.toSet() + aliases.keys
     fun main(pkg: String): String = aliases[pkg] ?: pkg
 }
