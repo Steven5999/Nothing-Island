@@ -81,20 +81,9 @@ class GlowView(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
 
-    var solid = false
-
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (solid) {
-            val dp = resources.displayMetrics.density
-            paint.shader = null; paint.strokeWidth = dp * 4f; paint.color = color
-            paint.alpha = (190 + 65 * Math.sin(Math.toRadians(angle * 3.0))).toInt()
-            rect.set(dp * 2f, dp * 2f, w - dp * 2f, h - dp * 2f)
-            c.drawRoundRect(rect, radius, radius, paint)
-            paint.alpha = 255
-            return
-        }
         val sh = shader ?: SweepGradient(w / 2f, h / 2f, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.12f, 0.3f)).also { shader = it }
         m.setRotate(angle, w / 2f, h / 2f); sh.setLocalMatrix(m)
         val sp = resources.displayMetrics.density * 2.5f
@@ -263,7 +252,6 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.translate(0f, -h * .07f * open)
                 c.rotate(-34f * open, w * .36f, h * .46f)
                 c.drawPath(path, strokeP)
-                c.restore()
             }
             PARCEL -> {
                 strokeP.strokeWidth = w * .08f; strokeP.strokeJoin = Paint.Join.ROUND
@@ -934,9 +922,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun flashGlow() {
         h.postDelayed({
             flashing = true
-            glow.color = 0xFFD71921.toInt(); glow.solid = true; glow.rebuild()
+            glow.color = 0xFFD71921.toInt(); glow.rebuild()
             render()
-            h.postDelayed({ flashing = false; glow.solid = false; applyStyle(); render() }, 3000)
+            h.postDelayed({ flashing = false; applyStyle(); render() }, 3000)
         }, 400)
     }
 
@@ -1184,9 +1172,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Haptics.pulse(ctx, "gesture")
         Sfx.play(ctx, R.raw.sfx_menu)
         press()
-        val y = params.y + root.height
         shortcutMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
-        shortcutMenu.open(ids, params.type, y) { id ->
+        shortcutMenu.open(ids, params.type, menuFrame()) { id ->
             if (id == "open") open?.invoke() else Shortcuts.run(ctx, id) { takeScreenshot() }
         }
         // Menu ouvert : l'île disparaît, seul le cercle rouge reste autour de la caméra
@@ -1267,7 +1254,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
         eq.color = eqColor(accent)
-        glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
+        if (!flashing) glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
         (mDot.background as GradientDrawable).setColor(accent); eqCard.color = eqColor(accent); mSlider.color = accent
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
@@ -1354,6 +1341,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             powerSave = power.isPowerSaveMode
             Loop.saving = powerSave
             val off = !power.isInteractive
+            if (!off) h.postDelayed({ replayPendingFx() }, 600)
             if (off == Loop.paused) return
             Loop.paused = off
             if (off) h.removeCallbacks(ticker) else updateMediaProgress()
@@ -1367,7 +1355,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Loop.saving = powerSave
         Loop.paused = !power.isInteractive
         ContextCompat.registerReceiver(ctx, powerRx, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
         val lp = WindowManager.LayoutParams(
@@ -1565,6 +1553,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (it.integration == Integration.MESSAGES && (s.force || prev == null || prev.title != it.title || prev.card?.body != cd?.body)) playMessageFx(it)
             }
             is Signal.Clear -> {
+                if (s.integration == Integration.MESSAGES) pendingFx = null
                 live.remove(s.integration); testKeys.remove(s.integration)
                 if (pinned == s.integration) pinned = null
                 if (suppressedKey == s.integration) suppressedKey = null
@@ -1574,9 +1563,34 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
     }
 
+    // Message à effet arrivé écran éteint ou verrouillé : on le rejoue au retour sur le téléphone
+    private var pendingFx: LiveItem? = null
+    private var pendingFxAt = 0L
+
+    private fun screenLocked() = ctx.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+    private fun replayPendingFx() {
+        val item = pendingFx ?: return
+        if (!power.isInteractive || (screenLocked() && hiddenByLock())) return
+        pendingFx = null
+        if (android.os.SystemClock.elapsedRealtime() - pendingFxAt > 10 * 60_000L) return
+        // prev == null dans handle() : le message s'affiche à nouveau et joue son effet
+        live.remove(Integration.MESSAGES)
+        handle(Signal.Live(item))
+    }
+
     private fun playMessageFx(item: LiveItem) {
         cBody.stop()
-        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim() || hiddenByUser() || landNotif() || !power.isInteractive) return
+        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim()) return
+        pendingFx = null
+        if (!power.isInteractive || (screenLocked() && hiddenByLock())) {
+            val text = item.card?.body
+            if (item.card?.buttons?.isEmpty() == true && text != null && MessageFxDetector.detect(text) != null) {
+                pendingFx = item; pendingFxAt = android.os.SystemClock.elapsedRealtime()
+            }
+            return
+        }
+        if (hiddenByUser() || landNotif()) return
         if (current != null || cardItem !== item && topLive() !== item) return
         val card = item.card ?: return
         val body = card.body ?: return
@@ -1763,6 +1777,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.background as GradientDrawable).setColor(tone(ev?.type))
         val cap = textCap()
         titleTv.maxWidth = cap; subTv.maxWidth = cap
+        subTv.setTextColor((Prefs.int(ctx, "c_text", Color.WHITE) and 0x00FFFFFF) or (0xB0 shl 24))
         titleTv.visibility = View.VISIBLE
         titleTv.textSize = maxOf(8f, 12f * scale)
         artIv.visibility = View.GONE
@@ -1781,7 +1796,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.alarm = false; capIcon.tint = Color.WHITE; capIcon.reversed = off
+            capIcon.alarm = false; capIcon.tint = tone(ev.type); capIcon.reversed = off
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1796,6 +1811,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
                 else -> {}
             }
+            subTv.setTextColor(tone(ev.type))
             setSub(d ?: ev.type.detail)
         } else if (item != null && isMedia) {
             val art = item.art
@@ -2160,8 +2176,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Scramble.set(tv, text, animate = !reduceAnim() && text.isNotBlank(), ms = fxDur(ms), delay = textDelay + extraDelay)
     }
 
-    /** Couleur du point : l'accent pour une activation, gris pour une désactivation. */
-    private fun tone(t: IslandEvent?): Int = if (t != null && t.name.endsWith("_OFF")) 0xFFB0B0B0.toInt() else accent
+    /** Couleur d'un événement : l'accent (rouge) pour une activation, blanc pour une désactivation. */
+    private fun tone(t: IslandEvent?): Int = if (t != null && t.name.endsWith("_OFF")) Color.WHITE else accent
 
     /** Bouton qui s'enfonce au toucher puis revient en ressort. */
     private fun addPress(v: View) {
@@ -2341,7 +2357,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         minContentW = if (idleMode || inCard) 0 else {
             val lf = leftBox.measuredWidth - maxOf(0, if (titleTv.visibility == View.VISIBLE) titleTv.measuredWidth - dp(12) else 0)
-            val rf = rightBox.measuredWidth - maxOf(0, if (subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
+            val rf = rightBox.measuredWidth - maxOf(0, if (current == null && subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
             2 * maxOf(lf, rf, dp(24)) + gapW
         }
         val maxW = if (inCard) maxCardW() else maxIslandW()
@@ -2367,7 +2383,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
-    private fun textCap() = (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
+    private fun textCap() =
+        if (current != null) dp(160) else (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
 
     /** Le texte ne déborde jamais de l'île : s'il y a moins de place que prévu, il est tronqué (…). */
     private fun fitText(tw: Int) {
