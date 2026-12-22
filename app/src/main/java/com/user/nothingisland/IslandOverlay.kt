@@ -255,7 +255,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             LOCK -> {
                 c.drawRoundRect(w * .24f, h * .46f, w * .76f, h * .86f, w * .07f, w * .07f, paint)
                 strokeP.strokeWidth = w * .09f
-                path.moveTo(w * .36f, h * .46f); path.lineTo(w * .36f, h * .34f)
+                // La jambe pivot s'allonge à l'ouverture pour rester plantée dans le bloc (sans espace)
+                path.moveTo(w * .36f, h * (.46f + .10f * open)); path.lineTo(w * .36f, h * .34f)
                 path.arcTo(RectF(w * .36f, h * .14f, w * .64f, h * .54f), 180f, 180f)
                 path.lineTo(w * .64f, h * .46f)
                 // Anse : se soulève puis pivote autour de sa jambe gauche quand le cadenas s'ouvre
@@ -951,6 +952,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
     private var suppressedKey: Any? = null
     private val shortcutMenu = ShortcutMenu(a11y ?: ctx, wm)
+    private val batteryMenu = BatteryMenu(a11y ?: ctx, wm)
 
     // ── Style "Expressive" : pochette ronde, carte musique, lueur ──
     private var userBg = Color.BLACK
@@ -1008,10 +1010,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val cardArt = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP; setBackgroundColor(0x22FFFFFF); clipToOutline = true
         outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(10).toFloat()) }
+            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(16).toFloat()) }
         }
     }
-    private val mediaHeadRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val mediaHead = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val mediaText = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
     private val liquid = LiquidView(ctx).apply { visibility = View.GONE }
@@ -1081,23 +1082,21 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         below.addView(bar, LinearLayout.LayoutParams(mp, dp(3)).apply { marginStart = dp(18); marginEnd = dp(18) })
         below.addView(actionsRow, LinearLayout.LayoutParams(wc, wc).apply { topMargin = dp(8); bottomMargin = dp(12) })
         // Carte musique, même mise en page que les autres cartes : en-tête rouge, gros titre, curseur, boutons
-        mediaHeadRow.addView(mDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(8) })
-        mediaHeadRow.addView(mLabel, LinearLayout.LayoutParams(0, wc, 1f))
-        mediaHeadRow.addView(eqCard, LinearLayout.LayoutParams(dp(20), dp(12)))
-        mediaPanel.addView(mediaHeadRow, LinearLayout.LayoutParams(mp, wc))
-        mediaText.addView(mTitle, LinearLayout.LayoutParams(mp, wc))
-        mediaText.addView(mArtist, LinearLayout.LayoutParams(mp, wc))
-        mediaHead.addView(cardArt, LinearLayout.LayoutParams(dp(40), dp(40)))
-        mediaHead.addView(mediaText, LinearLayout.LayoutParams(0, wc, 1f).apply { marginStart = dp(12) })
-        mediaPanel.addView(mediaHead, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(8) })
+        // Carte musique : grande pochette et titres en haut, curseur, puis trois grandes pilules
+        listOf(mLabel, mTitle, mArtist).forEach { it.includeFontPadding = false; mediaText.addView(it, LinearLayout.LayoutParams(mp, wc)) }
+        mediaHead.addView(cardArt, LinearLayout.LayoutParams(dp(56), dp(56)))
+        mediaHead.addView(mediaText, LinearLayout.LayoutParams(0, wc, 1f).apply { marginStart = dp(12); marginEnd = dp(8) })
+        mediaHead.addView(eqCard, LinearLayout.LayoutParams(dp(24), dp(20)))
+        mediaPanel.addView(mediaHead, LinearLayout.LayoutParams(mp, wc))
         timesRow.addView(tLeft, LinearLayout.LayoutParams(dp(36), wc))
         timesRow.addView(mSlider, LinearLayout.LayoutParams(0, dp(20), 1f))
         timesRow.addView(tRight, LinearLayout.LayoutParams(dp(36), wc))
-        mediaPanel.addView(timesRow, LinearLayout.LayoutParams(mp, dp(20)).apply { topMargin = dp(4) })
-        ctrlRow.addView(prevBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(16) })
-        ctrlRow.addView(playBtn, LinearLayout.LayoutParams(dp(42), dp(42)))
-        ctrlRow.addView(nextBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(16) })
-        mediaPanel.addView(ctrlRow, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(2) })
+        mediaPanel.addView(timesRow, LinearLayout.LayoutParams(mp, dp(20)).apply { topMargin = dp(6) })
+        ctrlRow.addView(prevBtn, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) })
+        ctrlRow.addView(playBtn, LinearLayout.LayoutParams(0, dp(40), 1.6f))
+        ctrlRow.addView(nextBtn, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) })
+        mediaPanel.addView(ctrlRow, LinearLayout.LayoutParams(mp, wc).apply { topMargin = dp(4) })
+        listOf(prevBtn, playBtn, nextBtn).forEach { (it.background as GradientDrawable).apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(20).toFloat() } }
         listOf(prevBtn, nextBtn).forEach { (it.background as GradientDrawable).setStroke(dp(1), 0xFF2B2B2B.toInt()) }
         below.addView(mediaPanel, LinearLayout.LayoutParams(mp, wc))
         cHead.addView(cIcon, LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(8) })
@@ -1172,9 +1171,19 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             }
         }
         pill.setOnLongClickListener {
-            if (!Prefs.bool(ctx, "long_menu", true)) topLive()?.open?.invoke() else openShortcutMenu()
+            if (current?.type == IslandEvent.LOW_BATTERY) openBatteryMenu()
+            else if (!Prefs.bool(ctx, "long_menu", true)) topLive()?.open?.invoke() else openShortcutMenu()
             true
         }
+    }
+
+    private fun openBatteryMenu() {
+        Haptics.pulse(ctx, "gesture")
+        Sfx.play(ctx, R.raw.sfx_menu)
+        press()
+        batteryMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
+        batteryMenu.open(params.type, params.y + root.height)
+        if (batteryMenu.isOpen) { menuOpen = true; root.visibility = View.INVISIBLE; updateCamRing() }
     }
 
     private fun openShortcutMenu() {
@@ -1496,6 +1505,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         spinLoop.stop(); eq.stop(); eqCard.stop(); glow.setRunning(false); liquid.setRunning(false)
         hideLimits()
         shortcutMenu.close()
+        batteryMenu.close()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
         ScreenFxPlayer.stop(wm)
@@ -1627,7 +1637,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     // ───────── Rendu ─────────
     private fun render() {
-        if (hiddenByUser()) { shortcutMenu.close(); hide(); return }
+        if (hiddenByUser()) { shortcutMenu.close(); batteryMenu.close(); hide(); return }
         if (menuOpen) return
         var ev = current.takeUnless { landNotif() }
         var item = if (ev == null) topLive() else null
@@ -1823,6 +1833,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     if (it.kind != k) { it.kind = k; it.invalidate(); if (mediaWasShown) popIn(playBtn, 0.75f, false) }
                 }
                 if (item.playing) eqCard.start() else eqCard.stop()
+                // La pochette se rétracte en pause et reprend sa taille à la lecture
+                val artScale = if (item.playing) 1f else 0.86f
+                if (reduceAnim()) { cardArt.scaleX = artScale; cardArt.scaleY = artScale }
+                else cardArt.animate().setStartDelay(0).scaleX(artScale).scaleY(artScale).setDuration(fxDur(420)).setInterpolator(Motion.EMPH).start()
             } else {
                 setSub(null)
                 if (art != null) artIv.visibility = View.VISIBLE
@@ -1906,7 +1920,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         actionsRow.visibility = if (showActions) View.VISIBLE else View.GONE
         mediaPanel.visibility = if (showMedia) View.VISIBLE else View.GONE
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
-        if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHeadRow, mediaHead, timesRow, ctrlRow))
+        if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHead, timesRow, ctrlRow))
         if (showCard && !cardWasShown) staggerIn(listOf(cHead, cRow, cBody, cSlider, cButtons))
         // Carte ouverte : un arc tourne autour de la caméra
         setCamRing((showCard || showMedia) && expanded && Prefs.bool(ctx, "cam_ring", true) && !reduceAnim())
@@ -2516,7 +2530,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
                 lp.width = (fw + (tw - fw) * tW).toInt().coerceIn(1, maxOf(capW, 1))
                 lp.height = (fh + (th - fh) * tH).toInt().coerceAtLeast(1).let { hh -> if (inCard) minOf(hh, cardHPx) else hh }
-                bg.cornerRadius = if (idleMode && !inCard && squircle) lp.height * 0.34f else minOf(lp.height / 2f, cornerPx)
+                bg.cornerRadius = if (idleMode && !inCard && squircle) lp.height * 0.18f else minOf(lp.height / 2f, cornerPx)
                 glow.radius = bg.cornerRadius
                 when (mode) {
                     Mode.IN -> {

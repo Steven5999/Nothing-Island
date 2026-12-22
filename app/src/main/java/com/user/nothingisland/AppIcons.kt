@@ -18,7 +18,12 @@ import android.graphics.Color as AColor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +53,8 @@ object AppIcons {
         // Les variantes (ex. Threads) ont leur propre logo : on ne retient que celui de l'appli principale
         if (pkg != CompatApps.main(pkg) || notifFile(c, pkg).exists()) return
         // Les notifications permanentes (connexion, envoi…) ont souvent une autre icône que le logo
-        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0 || n.category != Notification.CATEGORY_MESSAGE) return
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0 ||
+            (CompatApps.isMessaging(pkg) && n.category != Notification.CATEGORY_MESSAGE)) return
         runCatching {
             val d = n.smallIcon?.loadDrawable(c) ?: return
             val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
@@ -112,7 +118,7 @@ object AppIcons {
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = TILE }
         if (tile) cv.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, p)
         val main = CompatApps.main(pkg)
-        fun fromIcon() = icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
+        fun fromIcon() = icon?.let { monochrome(it, px) ?: whiteParts(it, px) ?: foreground(it, px) }
         val glyph = when {
             main in twoTone -> icon?.let { redAndWhite(it, px) } ?: fromNotification(c, pkg)
             else -> fromNotification(c, pkg) ?: fromIcon()
@@ -129,6 +135,15 @@ object AppIcons {
         }
         cache["$pkg@$px@$tile"] = bmp
         return bmp
+    }
+
+    /** Dernier recours (ex. N rouge sur fond noir) : le premier plan de l'icône, peint en rouge. */
+    private fun foreground(icon: Drawable, px: Int): Pair<Bitmap, Rect>? {
+        val fg = (icon as? AdaptiveIconDrawable)?.foreground?.constantState?.newDrawable()?.mutate() ?: return null
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        fg.setBounds(0, 0, px, px)
+        fg.draw(Canvas(bmp))
+        return silhouette(bmp)
     }
 
     /** Icône monochrome fournie par l'appli (Android 13 et plus), peinte en rouge. */
@@ -189,10 +204,12 @@ object AppIcons {
     }
 }
 
-/** Icône d'une appli de messagerie, à utiliser dans l'interface. */
+/** Icône d'une appli compatible. Dessinée hors du fil principal pour que le défilement reste fluide. */
 @Composable
 fun AppIconImage(pkg: String, size: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val img = remember(pkg) { AppIcons.bitmap(ctx, pkg, 192).asImageBitmap() }
-    Image(img, null, modifier.size(size))
+    val img by produceState<ImageBitmap?>(null, pkg) {
+        value = withContext(Dispatchers.Default) { AppIcons.bitmap(ctx, pkg, 192).asImageBitmap() }
+    }
+    img?.let { Image(it, null, modifier.size(size)) } ?: Spacer(modifier.size(size))
 }

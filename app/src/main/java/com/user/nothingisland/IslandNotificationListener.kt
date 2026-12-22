@@ -146,7 +146,9 @@ class IslandNotificationListener : NotificationListenerService() {
             // Amazon (lié dans Applications > Trajets et livraisons) : seules les notifications de livraison passent
             Amazon.isAmazon(pkg) -> if (Prefs.bool(this, Amazon.KEY_ON, false) && Amazon.isDelivery(sbn)) Integration.DELIVERY else null
             // Appli de messagerie désactivée dans l'onglet Applications : ses messages n'apparaissent pas dans Island
-            !ongoing && pkg in CompatApps.pkgs && !Prefs.compatOn(this, pkg) -> null
+            !ongoing && sbn.packageName in CompatApps.pkgs && !Prefs.compatOn(this, sbn.packageName) -> null
+            // Lecture en cours (YouTube, Twitch…) : ce n'est pas une notification à annoncer
+            sbn.packageName in CompatApps.pkgs && n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) -> null
             "gravl" in pkg || (ongoing && sportPkgs.any { it in pkg }) -> Integration.GRAVL
             ongoing && pkg in navPkgs -> Integration.NAVIGATION
             ("deskclock" in pkg || pkg.endsWith(".clock")) && ongoing -> Integration.CLOCK
