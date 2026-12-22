@@ -244,13 +244,11 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             LOCK -> {
                 c.drawRoundRect(w * .24f, h * .46f, w * .76f, h * .86f, w * .07f, w * .07f, paint)
                 strokeP.strokeWidth = w * .09f
-                path.moveTo(w * .36f, h * .46f); path.lineTo(w * .36f, h * .34f)
-                path.arcTo(RectF(w * .36f, h * .14f, w * .64f, h * .54f), 180f, 180f)
-                path.lineTo(w * .64f, h * .46f)
-                // Anse : se soulève puis pivote autour de sa jambe gauche quand le cadenas s'ouvre
-                c.save()
-                c.translate(0f, -h * .07f * open)
-                c.rotate(-34f * open, w * .36f, h * .46f)
+                // La jambe gauche reste plantée dans le corps ; à l'ouverture l'anse monte et la droite sort
+                val lift = h * .08f * open
+                path.moveTo(w * .36f, h * .52f); path.lineTo(w * .36f, h * .34f - lift)
+                path.arcTo(RectF(w * .36f, h * .20f - lift, w * .64f, h * .48f - lift), 180f, 180f)
+                path.lineTo(w * .64f, h * (.52f - .20f * open))
                 c.drawPath(path, strokeP)
             }
             PARCEL -> {
@@ -939,6 +937,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
     private var suppressedKey: Any? = null
     private val shortcutMenu = ShortcutMenu(a11y ?: ctx, wm)
+    private val batteryMenu = BatteryMenu(a11y ?: ctx, wm)
 
     // ── Style "Expressive" : pochette ronde, carte musique, lueur ──
     private var userBg = Color.BLACK
@@ -1160,9 +1159,26 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             }
         }
         pill.setOnLongClickListener {
-            if (!Prefs.bool(ctx, "long_menu", true)) topLive()?.open?.invoke() else openShortcutMenu()
+            if (current?.type == IslandEvent.LOW_BATTERY) openBatteryMenu()
+            else if (!Prefs.bool(ctx, "long_menu", true)) topLive()?.open?.invoke() else openShortcutMenu()
             true
         }
+    }
+
+    /** Place et taille des menus d'appui long : exactement celles de la carte (réglages « max de la carte »). */
+    private fun menuFrame(): MenuFrame {
+        val y = cardTop()
+        val room = wm.currentWindowMetrics.bounds.height() - y - dp(8)
+        return MenuFrame(baseX(), y, maxCardW(), minOf(cardHPx, room), cornerPx)
+    }
+
+    private fun openBatteryMenu() {
+        Haptics.pulse(ctx, "gesture")
+        Sfx.play(ctx, R.raw.sfx_menu)
+        press()
+        batteryMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
+        batteryMenu.open(params.type, menuFrame())
+        if (batteryMenu.isOpen) { menuOpen = true; root.visibility = View.INVISIBLE; updateCamRing() }
     }
 
     private fun openShortcutMenu() {
@@ -1484,6 +1500,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         spinLoop.stop(); eq.stop(); eqCard.stop(); glow.setRunning(false); liquid.setRunning(false)
         hideLimits()
         shortcutMenu.close()
+        batteryMenu.close()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
         ScreenFxPlayer.stop(wm)
@@ -1641,7 +1658,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     // ───────── Rendu ─────────
     private fun render() {
-        if (hiddenByUser()) { shortcutMenu.close(); hide(); return }
+        if (hiddenByUser()) { shortcutMenu.close(); batteryMenu.close(); hide(); return }
         if (menuOpen) return
         var ev = current.takeUnless { landNotif() }
         var item = if (ev == null) topLive() else null
