@@ -18,13 +18,14 @@ import androidx.compose.ui.unit.sp
 private const val DISCORD_URL = ""
 
 private val NEWS = listOf(
-    "Cadenas de déverrouillage : l'anse reste bien attachée au bloc",
-    "Appui long sur « Batterie faible » : autonomie estimée et actions rapides",
-    "Carte musique refaite : grande pochette et grands boutons",
-    "46 nouvelles applis compatibles, logo en rouge : Duolingo, ChatGPT, Vinted, Netflix, Etsy, YouTube, Twitch…",
-    "Le cercle qui tourne peut être beaucoup plus grand et plus épais",
-    "La forme « Squircle » devient « Coins arrondis », plus visible",
-    "Appli plus légère et défilement des logos plus fluide",
+    "Paysage : tous les réglages sont dans « Taille et position », avec un aperçu en direct",
+    "Menus d'appui long : à la place et à la taille de la carte, nouveau design à icônes rouges",
+    "Batterie faible : menu refait, texte aligné et barre de niveau",
+    "Allumage : la lueur animée en rouge",
+    "Événements : rouge quand c'est activé ou connecté, blanc quand c'est désactivé ou déconnecté",
+    "Cadenas de déverrouillage : plus d'espace entre la boucle et le corps",
+    "« Déverrouillé » et les autres états s'affichent en entier",
+    "Effets de message : rejoués au retour si le téléphone était verrouillé, mentions « envoyé avec l'effet… » reconnues",
 )
 
 /** Onglet Mise à jour : nouveautés de la version et liens du projet. */
